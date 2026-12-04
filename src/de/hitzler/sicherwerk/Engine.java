@@ -1,0 +1,306 @@
+package de.hitzler.sicherwerk;
+
+import android.content.ContentUris;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.database.Cursor;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
+import android.net.Uri;
+import android.os.BatteryManager;
+import android.provider.MediaStore;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.InetSocketAddress;
+import java.net.Socket;
+import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+/** Sucht neue Fotos/Videos und schiebt sie per SMB auf den Server. */
+final class Engine {
+    static final AtomicBoolean running = new AtomicBoolean(false);
+    static volatile boolean cancel = false;
+    static volatile int total, done, failed;
+    static volatile long bytes, curSize, curDone;
+    static volatile String cur = "", phase = "";
+    static volatile Runnable listener;
+
+    static final class Item {
+        String key, name, bucketId, bucket, remoteDir;
+        boolean video;
+        long id, size, taken;
+        Uri uri;
+    }
+
+    static final class Result {
+        boolean ok; String msg = ""; boolean more;
+    }
+
+    // ------------------------------------------------------------------ Bedingungen
+    static boolean wifiOk(Context c) {
+        try {
+            ConnectivityManager cm = c.getSystemService(ConnectivityManager.class);
+            Network n = cm.getActiveNetwork();
+            if (n == null) return false;
+            NetworkCapabilities nc = cm.getNetworkCapabilities(n);
+            return nc != null && (nc.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || nc.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET));
+        } catch (Exception e) { return false; }
+    }
+
+    static boolean charging(Context c) {
+        Intent i = c.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+        if (i == null) return false;
+        return i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0;
+    }
+
+    static boolean reachable(String host, int ms) {
+        try (Socket s = new Socket()) {
+            s.connect(new InetSocketAddress(host, 445), ms);
+            return true;
+        } catch (Exception e) { return false; }
+    }
+
+    // ------------------------------------------------------------------ Medien lesen
+    static boolean hasMediaAccess(Context c) {
+        if (android.os.Build.VERSION.SDK_INT >= 33)
+            return c.checkSelfPermission(android.Manifest.permission.READ_MEDIA_IMAGES) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                    || c.checkSelfPermission(android.Manifest.permission.READ_MEDIA_VIDEO) == android.content.pm.PackageManager.PERMISSION_GRANTED;
+        return c.checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE) == android.content.pm.PackageManager.PERMISSION_GRANTED;
+    }
+
+    /** Alle Bilder/Videos auf dem Gerät (neueste zuerst). */
+    static List<Item> scanAll(Context c) {
+        List<Item> out = new ArrayList<>();
+        if (!hasMediaAccess(c)) return out;
+        query(c, false, out);
+        query(c, true, out);
+        out.sort((a, b) -> Long.compare(b.taken, a.taken));
+        return out;
+    }
+
+    private static void query(Context c, boolean video, List<Item> out) {
+        Uri base = video ? MediaStore.Video.Media.EXTERNAL_CONTENT_URI : MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
+        String[] proj = {MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.SIZE,
+                MediaStore.MediaColumns.DATE_ADDED, MediaStore.MediaColumns.DATE_MODIFIED,
+                MediaStore.MediaColumns.BUCKET_ID, MediaStore.MediaColumns.BUCKET_DISPLAY_NAME, "datetaken"};
+        try (Cursor q = c.getContentResolver().query(base, proj, null, null, null)) {
+            if (q == null) return;
+            while (q.moveToNext()) {
+                Item it = new Item();
+                it.video = video;
+                it.id = q.getLong(0);
+                it.name = q.getString(1);
+                it.size = q.getLong(2);
+                long added = q.getLong(3) * 1000L, mod = q.getLong(4) * 1000L, tk = q.isNull(7) ? 0 : q.getLong(7);
+                it.taken = tk > 0 ? tk : (mod > 0 ? mod : added);
+                it.bucketId = q.isNull(5) ? "0" : String.valueOf(q.getLong(5));
+                it.bucket = q.isNull(6) ? "Ohne Ordner" : q.getString(6);
+                it.key = (video ? "v" : "i") + it.id;
+                it.uri = ContentUris.withAppendedId(base, it.id);
+                if (it.name == null || it.name.isEmpty()) it.name = it.key + (video ? ".mp4" : ".jpg");
+                // Neueres als „ab jetzt“ – Zeitpunkt des Hinzufügens zählt
+                if (added < Store.get(c).since() * 1000L) continue;
+                out.add(it);
+            }
+        } catch (Exception ignored) { }
+    }
+
+    static List<Item> pending(Context c) {
+        Store st = Store.get(c);
+        Set<String> excl = st.excluded();
+        Map<String, String[]> done = st.doneMap();
+        List<Item> out = new ArrayList<>();
+        for (Item it : scanAll(c)) {
+            if (excl.contains(it.bucketId)) continue;
+            if (done.containsKey(it.key)) continue;
+            out.add(it);
+        }
+        return out;
+    }
+
+    // ------------------------------------------------------------------ Ablauf
+    private static volatile long lastTick = 0;
+    private static void tick() {
+        long now = System.currentTimeMillis();
+        if (now - lastTick < 300) return;     // nicht bei jedem 64-KB-Block die Oberfläche anstoßen
+        lastTick = now;
+        Runnable r = listener;
+        if (r != null) try { r.run(); } catch (Exception ignored) { }
+    }
+    private static void tickNow() { lastTick = 0; tick(); }
+
+    static String clean(String s) {
+        String r = s.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "_").trim();
+        while (r.endsWith(".")) r = r.substring(0, r.length() - 1);
+        return r.isEmpty() ? "datei" : r;
+    }
+
+    private static String withSuffix(String name, long id) {
+        int dot = name.lastIndexOf('.');
+        return dot > 0 ? name.substring(0, dot) + "_" + id + name.substring(dot) : name + "_" + id;
+    }
+
+    /** manual = Knopf; sonst Hintergrund (nur WLAN, ggf. nur beim Laden). budgetMs = Zeitlimit (0 = unbegrenzt). */
+    static Result run(Context ctx, boolean manual, long budgetMs) {
+        Result res = new Result();
+        if (!running.compareAndSet(false, true)) { res.msg = "Läuft schon"; return res; }
+        Store st = Store.get(ctx);
+        cancel = false; total = 0; done = 0; failed = 0; bytes = 0; cur = ""; curSize = 0; curDone = 0; phase = "prüfe";
+        tickNow();
+        long t0 = System.currentTimeMillis();
+        Smb2 smb = null;
+        try {
+            if (!st.configured()) { res.msg = "Server noch nicht eingerichtet"; return res; }
+            if (!hasMediaAccess(ctx)) { res.msg = "Zugriff auf Fotos fehlt"; return res; }
+            if (!wifiOk(ctx)) { res.msg = "Nicht im WLAN"; return res; }
+            if (!manual && st.charge() && !charging(ctx)) { res.msg = "Wartet aufs Laden"; return res; }
+            if (!reachable(st.host(), 3000)) { res.msg = manual ? "Server nicht erreichbar – bist du im Heim-WLAN?" : "Server nicht erreichbar"; return res; }
+
+            List<Item> todo = pending(ctx);
+            total = todo.size();
+            if (todo.isEmpty()) { res.ok = true; res.msg = "Alles gesichert"; st.setLast(System.currentTimeMillis(), res.msg); return res; }
+
+            phase = "verbinde";
+            tick();
+            smb = new Smb2(st.host(), st.share(), st.user(), st.pass(), "");
+            smb.connect(6000);
+            phase = "sichere";
+            tickNow();
+            String base = st.base().replace('\\', '/');
+            StringBuilder bb = new StringBuilder();
+            for (String p : base.split("/")) { String c = clean(p); if (!p.trim().isEmpty()) bb.append(bb.length() > 0 ? "/" : "").append(c); }
+            base = bb.toString();
+            int consecutiveFail = 0;
+            String lastErr = "";
+            Calendar cal = Calendar.getInstance();
+            for (Item it : todo) {
+                if (cancel) { res.msg = "Angehalten"; res.more = true; break; }
+                if (budgetMs > 0 && System.currentTimeMillis() - t0 > budgetMs) { res.more = true; res.msg = "Teilweise gesichert"; break; }
+                cur = it.name; curSize = it.size; curDone = 0;
+                tickNow();
+                try {
+                    cal.setTimeInMillis(it.taken);
+                    String dir = (base.isEmpty() ? "" : base + "/") + cal.get(Calendar.YEAR) + "/" + String.format("%02d", cal.get(Calendar.MONTH) + 1);
+                    String name = clean(it.name);
+                    String remote = dir + "/" + name;
+                    smb.mkdirs(dir);
+                    String part = st.partRemote(it.key);
+                    long exist = smb.fileSize(remote);
+                    if (part != null && part.equals(remote)) {
+                        // eigener, unterbrochener Versuch: einfach überschreiben
+                    } else if (exist >= 0) {
+                        if (exist == it.size && !st.remoteUsedByOther(remote, it.key)) {   // schon da (z. B. früherer Lauf)
+                            st.mark(it.key, remote, exist, 1);
+                            done++; tick();
+                            continue;
+                        }
+                        remote = dir + "/" + withSuffix(name, it.id);
+                        long e2 = smb.fileSize(remote);
+                        if (e2 >= 0 && e2 == it.size) { st.mark(it.key, remote, e2, 1); done++; tick(); continue; }
+                    }
+                    st.mark(it.key, remote, 0, 0);
+                    Uri src = it.uri;
+                    if (!it.video && android.os.Build.VERSION.SDK_INT >= 29
+                            && ctx.checkSelfPermission(android.Manifest.permission.ACCESS_MEDIA_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                        try { src = MediaStore.setRequireOriginal(it.uri); } catch (Exception ignored) { }
+                    }
+                    long written;
+                    try (InputStream in = ctx.getContentResolver().openInputStream(src)) {
+                        if (in == null) throw new IOException("Datei nicht lesbar");
+                        written = smb.upload(remote, in, -1, n -> { curDone = n; bytes += 0; tick(); return !cancel; });
+                    }
+                    st.mark(it.key, remote, written, 1);
+                    bytes += written;
+                    done++;
+                    consecutiveFail = 0;
+                    tick();
+                } catch (Smb2.SmbException e) {
+                    if (cancel) { res.msg = "Angehalten"; res.more = true; break; }
+                    failed++; consecutiveFail++; lastErr = e.getMessage();
+                    st.log("Fehler bei " + it.name + ": " + e.getMessage());
+                    if (consecutiveFail >= 3) { res.msg = "Abgebrochen: " + lastErr; res.more = true; break; }
+                } catch (IOException e) {
+                    if (cancel) { res.msg = "Angehalten"; res.more = true; break; }
+                    failed++; consecutiveFail++; lastErr = String.valueOf(e.getMessage());
+                    st.log("Fehler bei " + it.name + ": " + lastErr);
+                    // Verbindung evtl. weg: einmal neu aufbauen
+                    try { smb.close(); } catch (Exception ignored) { }
+                    if (consecutiveFail >= 3 || !reachable(st.host(), 3000)) { res.msg = "Verbindung verloren"; res.more = true; break; }
+                    smb = new Smb2(st.host(), st.share(), st.user(), st.pass(), "");
+                    smb.connect(6000);
+                }
+            }
+            if (res.msg.isEmpty()) {
+                res.ok = failed == 0;
+                res.msg = failed == 0 ? done + (done == 1 ? " Datei gesichert" : " Dateien gesichert") : done + " gesichert, " + failed + " mit Fehler";
+                if (failed > 0) res.more = false;
+            }
+            if (done > 0 || res.ok) st.setLast(System.currentTimeMillis(), res.msg);
+            if (done > 0) st.log(res.msg + " (" + (bytes / 1048576) + " MB)");
+        } catch (Smb2.SmbException e) {
+            res.msg = e.getMessage();
+            st.log("Sicherung nicht möglich: " + e.getMessage());
+        } catch (Exception e) {
+            res.msg = "Fehler: " + e.getMessage();
+            st.log("Sicherung nicht möglich: " + e);
+        } finally {
+            if (smb != null) smb.close();
+            phase = "";
+            cur = "";
+            if (!res.msg.isEmpty()) st.setLast(0, res.msg);
+            running.set(false);
+            tickNow();
+        }
+        return res;
+    }
+
+    // ------------------------------------------------------------------ Aufräumen
+    static final class Clean {
+        List<Item> items = new ArrayList<>();
+        Map<String, String[]> done;
+        long bytes;
+    }
+
+    /** Auf dem Gerät noch vorhandene Dateien, die laut Protokoll gesichert sind und älter als days Tage (0 = alle). */
+    static Clean cleanable(Context c, int days) {
+        Store st = Store.get(c);
+        Clean r = new Clean();
+        r.done = st.doneMap();
+        long cutoff = days <= 0 ? Long.MAX_VALUE : System.currentTimeMillis() - days * 86400000L;
+        for (Item it : scanAll(c)) {
+            String[] d = r.done.get(it.key);
+            if (d == null) continue;
+            if (it.taken > cutoff) continue;
+            r.items.add(it);
+            r.bytes += it.size;
+        }
+        return r;
+    }
+
+    /** Prüft auf dem Server, ob jede Datei wirklich liegt und gleich groß ist. Liefert die bestätigten. */
+    static List<Item> verify(Context c, Clean cl, int max, int[] skipped) throws IOException {
+        Store st = Store.get(c);
+        List<Item> ok = new ArrayList<>();
+        if (!reachable(st.host(), 3000)) throw new IOException("Server nicht erreichbar – bist du im Heim-WLAN?");
+        try (Smb2 smb = new Smb2(st.host(), st.share(), st.user(), st.pass(), "")) {
+            smb.connect(6000);
+            for (Item it : cl.items) {
+                if (ok.size() >= max) break;
+                String[] d = cl.done.get(it.key);
+                long want = Long.parseLong(d[1]);
+                long have = -1;
+                try { have = smb.fileSize(d[0]); } catch (Smb2.SmbException ignored) { }
+                if (have == want && have > 0) ok.add(it); else skipped[0]++;
+            }
+        }
+        return ok;
+    }
+}

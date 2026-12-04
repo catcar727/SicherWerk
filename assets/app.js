@@ -1,0 +1,475 @@
+/* SicherWerk – Aufbau wie WetterWerk / Tourwerk / MuskelWerk / FunkStille */
+'use strict';
+const N = window.N || null;
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const esc = t => String(t == null ? '' : t).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+const VER = N ? N.version() : '1.0';
+const UPD_REPO = 'catcar727/SicherWerk';
+const LS = {
+  get(k, d) { try { const v = localStorage.getItem('sw_' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('sw_' + k, JSON.stringify(v)); } catch (e) {} }
+};
+const app = Object.assign({autoUpdate: true}, LS.get('app', {}));
+const saveApp = () => LS.set('app', app);
+let toastT;
+function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove('show'), 2600); }
+$$('.vlabel').forEach(e => e.textContent = VER);
+
+const fmtB = b => b < 1048576 ? Math.max(0, Math.round(b / 1024)) + ' KB' : b < 1073741824 ? (b / 1048576).toFixed(1).replace('.', ',') + ' MB' : (b / 1073741824).toFixed(2).replace('.', ',') + ' GB';
+const fmtT = ms => {
+  if (!ms) return 'noch nie';
+  const d = new Date(+ms), t = d.toLocaleTimeString('de-DE', {hour: '2-digit', minute: '2-digit'});
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const y = new Date(today - 864e5);
+  if (d >= today) return 'heute ' + t;
+  if (d >= y) return 'gestern ' + t;
+  return d.toLocaleDateString('de-DE', {day: '2-digit', month: '2-digit'}) + ' ' + t;
+};
+const J = (s, d) => { try { return JSON.parse(s); } catch (e) { return d; } };
+
+/* ---------- Zustand ---------- */
+let cfg = {host: '', share: '', base: '', user: '', pass: '', auto: true, charge: true, initial: true, configured: false};
+let st = {}, scanRes = null, view = 'home';
+function loadCfg() { if (N) cfg = Object.assign(cfg, J(N.cfg(), {})); }
+function loadStatus() { st = N ? J(N.status(), {}) : {}; }
+function saveCfg() { if (N) { N.setCfg(JSON.stringify(cfg)); cfg.configured = !!(cfg.host.trim() && cfg.share.trim()); } }
+
+/* ---------- Boxi ---------- */
+const TIPS = [
+  'Ich sichere nur im Heim-WLAN – unterwegs bleibt dein Datenvolumen unberührt.',
+  'Aufgeräumt wird nie von selbst. Erst prüfe ich auf dem Server, dann fragst du Android.',
+  'Mit „Nur beim Laden“ bleibt der Akku unbelastet.',
+  'Jeder Monat bekommt seinen eigenen Ordner auf dem Server.',
+  'Screenshots musst du nicht sichern – schalte den Ordner einfach ab.',
+  'Dein Server, deine Fotos. Keine Cloud dazwischen.',
+  'Ist eine Datei schon auf dem Server, überspringe ich sie.'
+];
+function renderHero(msg) {
+  const f = $('#boxi');
+  f.classList.remove('happy', 'sleepy');
+  let t, s, mouth = 'M52 83q8 5 16 0';
+  if (!cfg.configured) { f.classList.add('sleepy'); t = 'Noch nicht eingerichtet'; s = 'Trage in den Einstellungen deinen Server ein.'; mouth = 'M55 84h10'; }
+  else if (st.running) { f.classList.add('happy'); t = 'Sichere …'; s = st.phase === 'sichere' ? (st.done + 1 > st.total ? st.total : st.done + 1) + ' von ' + st.total : (st.phase || 'Einen Moment'); mouth = 'M49 80q11 10 22 0'; }
+  else if (scanRes && scanRes.pending === 0) { f.classList.add('happy'); t = 'Alles gesichert'; s = 'Zuletzt: ' + fmtT(st.lastOk); mouth = 'M49 80q11 10 22 0'; }
+  else if (scanRes) { t = scanRes.pending + (scanRes.pending === 1 ? ' Datei offen' : ' Dateien offen'); s = cfg.auto ? 'Läuft von selbst, sobald du im Heim-WLAN lädst.' : 'Automatik ist aus. Tippe auf „Jetzt sichern“.'; }
+  else { t = 'Einen Moment …'; s = ''; }
+  $('#sayT').textContent = t; $('#sayS').textContent = s;
+  $('#mouth').setAttribute('d', mouth);
+  if (msg !== undefined) $('#bubble').textContent = msg;
+}
+$('#boxi').addEventListener('click', () => {
+  const f = $('#boxi'); f.classList.remove('poke'); void f.getBoundingClientRect(); f.classList.add('poke');
+  $('#bubble').textContent = TIPS[Math.floor(Math.random() * TIPS.length)];
+});
+
+/* ---------- Sicherung ---------- */
+function renderHome() {
+  loadStatus();
+  renderHero();
+  const run = !!st.running;
+  const pend = scanRes ? scanRes.pending : null;
+  $('#bigstat').innerHTML = `<div>${st.doneTotal || 0}<small>gesichert</small></div><div>${pend == null ? '…' : pend}<small>offen</small></div>` +
+    (scanRes && scanRes.pending ? `<div>${fmtB(scanRes.bytes)}<small>Datenmenge offen</small></div>` : '');
+  $('#prog').hidden = !run;
+  if (run) {
+    const pc = st.total ? Math.round(100 * (st.done + (st.curSize ? Math.min(1, st.curDone / st.curSize) : 0)) / st.total) : 0;
+    $('#progFill').style.width = Math.min(100, pc) + '%';
+    $('#progCnt').textContent = st.phase === 'sichere' ? `${st.done} von ${st.total} · ${fmtB(st.bytes)} übertragen` : (st.phase || '');
+    $('#progCur').textContent = st.cur || '';
+  }
+  const b = $('#goBtn');
+  b.textContent = run ? 'Anhalten' : 'Jetzt sichern';
+  b.classList.toggle('solid', !run);
+  const chips = [];
+  chips.push([cfg.configured, 'Server' + (cfg.configured ? '' : ' fehlt')]);
+  chips.push([!!st.wifi, st.wifi ? 'WLAN' : 'Kein WLAN']);
+  chips.push([cfg.auto, 'Automatik ' + (cfg.auto ? 'an' : 'aus')]);
+  if (cfg.auto && cfg.charge) chips.push([!!st.charging, st.charging ? 'Lädt' : 'Lädt nicht']);
+  $('#cond').innerHTML = chips.map(c => `<span class="chip ${c[0] ? 'ok' : ''}">${c[1]}</span>`).join('');
+  let li = st.lastMsg ? esc(st.lastMsg) : 'Noch keine Sicherung gelaufen.';
+  if (st.lastOk) li = 'Letzte erfolgreiche Sicherung: ' + fmtT(st.lastOk) + '<br>' + (st.lastMsg && st.lastMsg !== 'Alles gesichert' ? esc(st.lastMsg) : '');
+  $('#lastInfo').innerHTML = li;
+}
+let wasRunning = false;
+window.onProgress = () => {
+  if (!N) return;
+  const r = !!J(N.status(), {}).running;
+  if (view === 'home') renderHome();
+  if (wasRunning && !r) { N.scan(); if (view === 'clean') cleanPrep(); }
+  wasRunning = r;
+};
+window.onScan = r => { scanRes = r; if (view === 'home') renderHome(); };
+$('#goBtn').addEventListener('click', () => {
+  if (!N) return toast('Läuft nur auf dem Handy');
+  loadStatus();
+  if (st.running) { N.stopBackup(); return toast('Wird angehalten …'); }
+  if (!cfg.configured) { toast('Bitte zuerst den Server eintragen'); return show('set'); }
+  const p = J(N.perms(), {});
+  if (!p.media) { toast('Bitte erst den Zugriff auf Fotos erlauben'); return N.askAll(); }
+  const r = N.startBackup();
+  if (r !== 'ok' && r !== 'läuft') toast(r);
+  else setTimeout(() => { wasRunning = true; renderHome(); }, 400);
+});
+
+/* ---------- Ordner ---------- */
+function renderFolders() {
+  const a = N ? J(N.folders(), []) : [];
+  if (!a.length) { $('#foldList').innerHTML = '<div class="empty">' + (N && !J(N.perms(), {}).media ? 'Erlaube zuerst den Zugriff auf Fotos und Videos (Einstellungen).' : 'Keine Fotos oder Videos gefunden.') + '</div>'; return; }
+  $('#foldList').innerHTML = a.map(f => `<div class="fold" data-id="${esc(f.id)}"><div class="l"><div class="n">${esc(f.name)}</div><div class="p">${f.n} ${f.n === 1 ? 'Datei' : 'Dateien'}</div></div><label class="sw"><input type="checkbox" ${f.on ? 'checked' : ''}><span></span></label></div>`).join('');
+}
+$('#foldList').addEventListener('change', e => {
+  const r = e.target.closest('.fold'); if (!r) return;
+  N && N.setFolder(r.dataset.id, e.target.checked);
+  scanRes = null; N && N.scan();
+});
+
+/* ---------- Aufräumen ---------- */
+const AGES = [[30, '30 Tage'], [90, '90 Tage'], [365, '1 Jahr'], [0, 'Alle gesicherten']];
+let cleanDays = 90, cleanInfo = null;
+function renderAges() {
+  $('#cleanAge').innerHTML = AGES.map(a => `<button class="chip ${cleanDays === a[0] ? 'on' : ''}" data-d="${a[0]}">${a[1]}</button>`).join('');
+}
+function cleanPrep() {
+  renderAges(); cleanInfo = null;
+  $('#cleanStat').innerHTML = '<div>…<small>Dateien</small></div>';
+  $('#cleanBtn').disabled = true;
+  if (N) N.cleanPrep(cleanDays);
+}
+window.onCleanPrep = r => {
+  cleanInfo = r;
+  $('#cleanStat').innerHTML = `<div>${r.count}<small>${r.count === 1 ? 'Datei' : 'Dateien'} gesichert</small></div><div>${fmtB(r.bytes)}<small>wären frei</small></div>`;
+  $('#cleanBtn').disabled = !r.count;
+};
+$('#cleanAge').addEventListener('click', e => {
+  const b = e.target.closest('[data-d]'); if (!b) return;
+  cleanDays = +b.dataset.d; $('#cleanMsg').textContent = ''; cleanPrep();
+});
+$('#cleanBtn').addEventListener('click', () => {
+  if (!cleanInfo || !cleanInfo.count) return;
+  ask('Platz freigeben?', `Bis zu 300 Dateien (von ${cleanInfo.count}) werden zuerst auf dem Server geprüft. Nur was dort vollständig liegt, wird zum Löschen vorgeschlagen. Danach fragt Android dich noch einmal, bevor etwas vom Handy verschwindet.`, 'Prüfen und weiter', () => {
+    $('#cleanMsg').className = 'testmsg'; $('#cleanMsg').textContent = 'Prüfe auf dem Server …';
+    $('#cleanBtn').disabled = true;
+    N.cleanRun(cleanDays);
+  });
+});
+window.onCleanVerified = r => {
+  const m = $('#cleanMsg'); m.className = 'testmsg';
+  if (!r.count) { m.classList.add('bad'); m.textContent = 'Nichts gelöscht: ' + (r.skipped ? r.skipped + ' Dateien konnten auf dem Server nicht bestätigt werden.' : 'keine passenden Dateien.'); cleanPrep(); return; }
+  m.textContent = r.count + ' Dateien bestätigt' + (r.skipped ? ' (' + r.skipped + ' nicht auf dem Server gefunden – bleiben auf dem Handy)' : '') + '. Android fragt gleich nach der Erlaubnis.';
+};
+window.onCleanDone = (ok, n, b) => {
+  const m = $('#cleanMsg'); m.className = 'testmsg ' + (ok ? 'ok' : '');
+  m.textContent = ok ? n + ' Dateien gelöscht – ' + fmtB(b) + ' frei.' : 'Abgebrochen. Es wurde nichts gelöscht.';
+  if (ok) { renderHero('Platz geschafft: ' + fmtB(b) + ' frei.'); N && N.scan(); }
+  cleanPrep();
+};
+window.onCleanError = msg => { const m = $('#cleanMsg'); m.className = 'testmsg bad'; m.textContent = 'Nicht möglich: ' + msg; cleanPrep(); };
+
+/* ---------- Navigation ---------- */
+function show(v) {
+  if (v === 'fb') return openFeedback();
+  view = v;
+  $$('.view').forEach(x => x.classList.toggle('active', x.id === 'v-' + v));
+  $$('#nav button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  if (v === 'home') { loadCfg(); renderHome(); N && N.scan(); }
+  if (v === 'fold') renderFolders();
+  if (v === 'clean') cleanPrep();
+  if (v === 'set') { loadCfg(); renderSettings(); }
+}
+$('#nav').addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (b) show(b.dataset.v); });
+
+/* ---------- Bestätigen ---------- */
+function ask(title, text, okLabel, cb) {
+  openSheet(title, `<p>${esc(text)}</p><button class="btn solid wide" id="askOk">${esc(okLabel)}</button><button class="btn wide" id="askNo">Abbrechen</button>`);
+  $('#askOk').onclick = () => { $('#sheet').hidden = true; cb(); };
+  $('#askNo').onclick = () => { $('#sheet').hidden = true; };
+}
+
+/* ---------- Einstellungen ---------- */
+function sw(id, on) { return `<label class="sw"><input type="checkbox" data-set="${id}" ${on ? 'checked' : ''}><span></span></label>`; }
+function row(l, s, right) { return `<div class="set"><div class="l">${l}${s ? '<small>' + s + '</small>' : ''}</div>${right}</div>`; }
+function fld(id, label, val, ph, type, hint) { return `<div class="fld"><label for="f_${id}">${label}</label><input id="f_${id}" data-f="${id}" type="${type || 'text'}" value="${esc(val)}" placeholder="${esc(ph || '')}" autocomplete="off" autocapitalize="off" spellcheck="false">${hint ? '<small>' + hint + '</small>' : ''}</div>`; }
+function permRow(name, why, ok, act) { return `<div class="perm"><div><b>${name}</b><small>${why}</small></div>${ok ? '<span class="st ok">✓ erlaubt</span>' : '<button class="btn st" data-act="' + act + '">Erlauben</button>'}</div>`; }
+function renderSettings() {
+  const p = N ? J(N.perms(), {}) : {};
+  let h = '';
+  h += '<div class="sec-t">Server</div>';
+  h += fld('host', 'Adresse', cfg.host, '192.168.1.20 oder openmediavault.local', 'text', 'Die IP-Adresse oder der Name deines Servers im Heimnetz.');
+  h += fld('share', 'Freigabe (SMB)', cfg.share, 'Fotos', 'text', 'Name der Samba-Freigabe. In OpenMediaVault: Dienste → SMB/CIFS → Freigaben.');
+  h += fld('base', 'Ordner in der Freigabe', cfg.base, 'Fotos/Mein Handy', 'text', 'Hier landen die Dateien, sortiert nach Jahr und Monat.');
+  h += fld('user', 'Benutzername', cfg.user, 'chris', 'text');
+  h += fld('pass', 'Passwort', cfg.pass, '', 'password', 'Bleibt nur auf diesem Handy gespeichert.');
+  h += row('Verbindung testen', 'Prüft Anmeldung, Freigabe und Zielordner', '<button class="btn" data-act="test">Testen</button>');
+  h += '<div id="testMsg" class="testmsg"></div>';
+  h += '<div class="sec-t">Automatik</div>';
+  h += row('Automatisch sichern', 'Wenn neue Fotos oder Videos entstehen, und zusätzlich alle paar Stunden', sw('auto', cfg.auto));
+  h += row('Nur beim Laden', 'Schont den Akku. „Jetzt sichern“ geht immer', sw('charge', cfg.charge));
+  h += row('Vorhandene Fotos auch sichern', cfg.initial ? 'Alles, was schon auf dem Handy ist, wird mitgenommen' : 'Es werden nur Fotos gesichert, die ab jetzt entstehen', sw('initial', cfg.initial));
+  h += row('Nur im WLAN', 'Immer an: Mobilfunk wird nie benutzt. Gesichert wird nur, wenn dein Server erreichbar ist', '<span class="muted" style="font-size:13px">✓</span>');
+  h += '<div class="sec-t">Berechtigungen</div>';
+  h += permRow('Fotos und Videos', 'Zum Lesen und Sichern', p.media, 'perm');
+  h += permRow('Benachrichtigungen', 'Fortschritt während der Sicherung', p.notif, 'perm');
+  h += permRow('Über anderen Apps einblenden', 'Optional: öffnet SicherWerk nach einem Update von selbst', p.overlay, 'overlay');
+  h += permRow('Apps installieren', 'Für Updates aus dem Repo', p.install, 'install');
+  h += '<div class="sec-t">Sicherungsverlauf</div>';
+  h += row('Protokoll ansehen', 'Was zuletzt gesichert wurde oder schiefging', '<button class="btn" data-act="log">Ansehen</button>');
+  h += row('Alles neu prüfen', 'Vergisst, was schon gesichert war (z. B. nach neuem Server). Vorhandenes wird nicht doppelt hochgeladen', '<button class="btn" data-act="reset">Zurücksetzen</button>');
+  h += '<div class="sec-t">Updates</div>';
+  h += row('Bei jedem Öffnen nach Updates suchen', 'Sieht bei GitHub nach (' + UPD_REPO + ')', sw('autoUpdate', app.autoUpdate));
+  h += row('Jetzt nach Updates suchen', LS.get('updLast', ''), '<button class="btn" data-act="updCheck">Suchen</button>');
+  h += '<div class="sec-t">Info &amp; Hilfe</div>';
+  h += row('Neuigkeiten', 'Was neu ist', '<button class="btn" data-act="news">Ansehen</button>');
+  h += row('Einführung', 'Was SicherWerk alles kann', '<button class="btn" data-act="intro">Ansehen</button>');
+  h += row('Feedback', 'Lob, Fehler oder Wünsche teilen', '<button class="btn" data-act="fb">Senden</button>');
+  h += row('Datenschutz', 'Kein Konto, kein Tracking – nur dein Server', '<button class="btn" data-act="priv">Lesen</button>');
+  h += `<div class="foot">SicherWerk ${VER}<br>${N ? esc(N.deviceInfo()) : ''}</div>`;
+  $('#settings').innerHTML = h;
+}
+$('#settings').addEventListener('change', e => {
+  const f = e.target.dataset.f;
+  if (f) { cfg[f] = e.target.value; saveCfg(); return; }
+  const k = e.target.dataset.set; if (!k) return;
+  const v = e.target.checked;
+  if (k === 'autoUpdate') { app.autoUpdate = v; saveApp(); }
+  else { cfg[k] = v; saveCfg(); scanRes = null; }
+  renderSettings();
+});
+$('#settings').addEventListener('click', e => {
+  const b = e.target.closest('[data-act]'); if (!b) return;
+  switch (b.dataset.act) {
+    case 'test': {
+      if (!N) return;
+      const m = $('#testMsg'); m.className = 'testmsg'; m.textContent = 'Verbinde …';
+      return N.test(JSON.stringify(cfg));
+    }
+    case 'perm': return N && N.askAll();
+    case 'overlay': return N && N.allowOverlay();
+    case 'install': return N && N.allowInstall();
+    case 'log': return openLog();
+    case 'reset': return ask('Alles neu prüfen?', 'SicherWerk vergisst, was schon gesichert war, und gleicht beim nächsten Lauf alles mit dem Server ab. Dateien, die dort schon liegen, werden übersprungen.', 'Zurücksetzen', () => { N && N.resetDone(); scanRes = null; toast('Zurückgesetzt'); });
+    case 'updCheck': return checkUpdate(true);
+    case 'news': return openNews(NEWS.slice(0, 6), 'Neuigkeiten');
+    case 'intro': return openNews(INTRO, 'Einführung');
+    case 'fb': return openFeedback();
+    case 'priv': return openSheet('Datenschutz', PRIVACY);
+  }
+});
+window.onTest = (ok, msg) => { const m = $('#testMsg'); if (!m) return toast(msg); m.className = 'testmsg ' + (ok ? 'ok' : 'bad'); m.textContent = msg; };
+window.onPerm = () => { if (!$('#sheet').hidden && $('#sheetTitle').textContent === 'Berechtigungen') $('#sheet').hidden = true; if (view === 'set') renderSettings(); if (view === 'fold') renderFolders(); N && N.scan(); };
+function openSheet(t, html) { $('#sheetTitle').textContent = t; $('#sheetBody').innerHTML = html; $('#sheet').hidden = false; }
+$('#sheetClose').addEventListener('click', () => $('#sheet').hidden = true);
+$('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet') $('#sheet').hidden = true; });
+function openLog() {
+  const l = N ? J(N.log(), []) : [];
+  const body = l.length ? l.map(e => { const d = new Date(+e[0]); return `<div class="lgrow"><div class="t">${d.toLocaleDateString('de-DE', {day: '2-digit', month: '2-digit'})} ${d.toLocaleTimeString('de-DE', {hour: '2-digit', minute: '2-digit'})}</div><div>${esc(e[1])}</div></div>`; }).join('') + '<button class="btn wide" id="logClear">Protokoll leeren</button>' : '<div class="empty">Noch nichts protokolliert.</div>';
+  openSheet('Protokoll', body);
+  const c = $('#logClear'); if (c) c.onclick = () => { N.clearLog(); $('#sheet').hidden = true; toast('Protokoll geleert'); };
+}
+const PRIVACY = '<div class="ds"><h4>Kurz gesagt</h4><ul><li>Kein Konto, keine Werbung, kein Tracking.</li><li>Deine Fotos gehen nur an den Server, den du selbst einträgst – direkt, ohne Umweg über eine Cloud.</li><li>Server-Zugangsdaten liegen im privaten Speicher dieser App auf deinem Handy (für andere Apps nicht lesbar).</li></ul><h4>Was ins Internet geht</h4><ul><li>Update-Prüfung: eine Abfrage bei GitHub (' + UPD_REPO + ').</li><li>Feedback nur, wenn du es selbst über das Teilen-Menü verschickst. Server-Adresse und Passwort sind nie dabei.</li></ul><h4>Hinweis</h4><ul><li>SMB wird im Heimnetz unverschlüsselt übertragen. Nutze es nur im eigenen WLAN – dafür sichert SicherWerk auch nur dort.</li></ul></div>';
+
+/* ---------- Einführung & Neuigkeiten (Vollbild beim Öffnen) ---------- */
+const ART = {
+  tray: '<svg viewBox="0 0 120 120"><path d="M24 62v30a6 6 0 0 0 6 6h60a6 6 0 0 0 6-6V62 M60 36v44 M44 66l16 16 16-16" stroke-width="1.8"/><circle class="fa pulse" cx="60" cy="22" r="4.6"/></svg>',
+  server: '<svg viewBox="0 0 200 200"><rect x="44" y="40" width="112" height="44" rx="10"/><rect x="44" y="96" width="112" height="44" rx="10"/><circle class="fa pulse" cx="66" cy="62" r="4"/><circle class="fm" cx="66" cy="118" r="4"/><path class="m" d="M92 62h44M92 118h44"/><g class="float"><path class="a" d="M100 152v22M90 164l10 10 10-10" stroke-width="1.8"/></g></svg>',
+  wifi: '<svg viewBox="0 0 200 200"><path class="m" d="M44 90q56-48 112 0"/><path d="M62 112q38-32 76 0"/><path class="a" d="M80 134q20-16 40 0"/><circle class="fa pulse" cx="100" cy="154" r="6"/></svg>',
+  bolt: '<svg viewBox="0 0 200 200"><rect x="62" y="28" width="76" height="144" rx="14"/><path class="m" d="M86 40h28"/><path class="a" d="M106 70l-18 32h22l-14 30" stroke-width="2"/><circle class="fa pulse" cx="100" cy="156" r="3.5"/></svg>',
+  go: '<svg viewBox="0 0 200 200"><rect x="40" y="70" width="120" height="60" rx="30" class="a"/><path class="m" d="M78 100h44"/><g class="float"><path d="M100 36v22M90 48l10 10 10-10"/></g></svg>',
+  folder: '<svg viewBox="0 0 200 200"><path d="M36 74a10 10 0 0 1 10-10h34l14 16h60a10 10 0 0 1 10 10v54a10 10 0 0 1-10 10H46a10 10 0 0 1-10-10z"/><path class="m" d="M60 120h50M60 138h30"/><circle class="fa pulse" cx="140" cy="120" r="5"/></svg>',
+  clean: '<svg viewBox="0 0 200 200"><rect x="62" y="28" width="76" height="144" rx="14"/><path class="m" d="M86 40h28"/><path class="a" d="M80 98l14 14 28-30" stroke-width="2.2"/><g class="float"><path class="m" d="M150 130l12 12 12-12M162 100v42"/></g></svg>',
+  feedback: '<svg viewBox="0 0 200 200"><path d="M46 52h108a14 14 0 0 1 14 14v52a14 14 0 0 1-14 14H96l-30 24v-24H46a14 14 0 0 1-14-14V66a14 14 0 0 1 14-14z"/><path class="m" d="M60 80h80M60 98h52"/><circle class="fa pulse" cx="150" cy="58" r="6"/></svg>',
+  update: '<svg viewBox="0 0 200 200"><path d="M150 100a50 50 0 1 1-14.6-35.4"/><path d="M150 46v22h-22"/><g class="float"><path class="a" d="M100 78v40M86 104l14 14 14-14" stroke-width="1.8"/></g></svg>',
+  nav: '<svg viewBox="0 0 200 200"><rect x="28" y="40" width="144" height="120" rx="16"/><path class="m" d="M28 132h144"/><path class="m" d="M40 146h18M70 146h18M100 146h22M134 146h14"/><circle class="fa pulse" cx="144" cy="154" r="2.5"/><path class="m" d="M48 64h70M48 82h50"/></svg>',
+  boxi: '<svg viewBox="0 0 120 120"><g class="float"><rect x="26" y="42" width="68" height="56" rx="14" stroke-width="2.2"/><circle class="fa pulse" cx="60" cy="24" r="5"/><path d="M41 70q6-8 12 0M67 70q6-8 12 0" stroke-width="1.8"/><path d="M49 80q11 10 22 0" stroke-width="1.8"/></g></svg>'
+};
+const INTRO = [
+  {art: 'tray', t: 'Willkommen bei SicherWerk', p: 'Deine Fotos und Videos landen automatisch auf deinem eigenen Server zu Hause – ohne Cloud-Dienst, ohne Konto, ohne Abo.'},
+  {art: 'server', t: 'Dein Server, deine Daten', p: 'SicherWerk spricht SMB, das Dateifreigabe-Protokoll jedes NAS und von OpenMediaVault, Samba oder Windows. Du trägst Adresse, Freigabe und Zugang einmal ein – fertig.'},
+  {art: 'wifi', t: 'Nur im Heim-WLAN', p: 'Gesichert wird nur, wenn dein Server erreichbar ist. Mobilfunk bleibt unberührt, unterwegs passiert nichts.'},
+  {art: 'bolt', t: 'Automatisch beim Laden', p: 'Neue Fotos wandern von selbst auf den Server, sobald das Handy am Ladekabel hängt. So bleibt der Akku unbelastet. Die Bedingung kannst du abschalten.'},
+  {art: 'go', t: 'Jetzt sichern', p: 'Du willst nicht warten? Ein Tipp startet die Sicherung sofort, mit Fortschritt und Benachrichtigung. Jede Datei landet in Jahr/Monat auf dem Server.'},
+  {art: 'folder', t: 'Ordner wählen', p: 'Kamera, WhatsApp, Screenshots: Du bestimmst, aus welchen Ordnern gesichert wird. Neue Ordner werden automatisch mitgenommen.'},
+  {art: 'clean', t: 'Später Platz freigeben', p: 'SicherWerk löscht nie von selbst. Unter „Aufräumen“ prüft es erst auf dem Server, dass jede Datei vollständig liegt – und Android fragt dich dann noch einmal.'},
+  {art: 'boxi', t: 'Das ist Boxi', p: 'Boxi zeigt dir, wie es um deine Sicherung steht: fröhlich, wenn alles gesichert ist, verschlafen, solange noch nichts eingerichtet ist. Tipp ihn an für einen Hinweis.'},
+  {art: 'feedback', t: 'Feedback & Updates', p: 'Unten in der Leiste: Feedback mit Vorauswahl und Einstellungen. Neue Versionen findet SicherWerk bei jedem Öffnen selbst.'}
+];
+const NEWS = [
+  {v: '1.0', art: 'tray', t: 'SicherWerk ist da', p: 'Fotos und Videos per SMB auf deinen eigenen Server sichern: automatisch, nur im Heim-WLAN und nur beim Laden – oder per Knopf. Platz freigeben erst nach Prüfung auf dem Server.'}
+];
+const vNum = v => String(v || '0').split('.').reduce((a, x, i) => a + (+x || 0) / Math.pow(100, i), 0);
+let newsIdx = 0, newsList = [];
+function maybeShowNews() {
+  const seen = LS.get('newsSeen', null);
+  LS.set('newsSeen', VER);
+  if (!seen) {
+    const neu = NEWS.filter(n => n.v === VER);
+    return openNews(INTRO.concat(neu.length ? [{art: 'tray', t: 'Neu in ' + VER, p: neu.map(n => n.t).join(' · ')}] : []), 'Willkommen · Version ' + VER, true);
+  }
+  if (seen === VER) return askPermsOnce();
+  const list = NEWS.filter(n => vNum(n.v) > vNum(seen) && vNum(n.v) <= vNum(VER));
+  if (list.length) openNews(list, 'Neu seit Version ' + seen);
+  else askPermsOnce();
+}
+let afterNews = false;
+function openNews(list, kicker, first) {
+  afterNews = !!first;
+  newsList = list; newsIdx = 0;
+  $('#newsKicker').textContent = kicker || 'Neuigkeiten';
+  $('#newsTrack').innerHTML = list.map(n => `<div class="slide"><div class="art">${ART[n.art] || ''}</div><div class="tag">${n.v ? 'Version ' + n.v : 'SicherWerk'}</div><h3>${n.t}</h3><p>${n.p}</p></div>`).join('');
+  $('#newsDots').innerHTML = list.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('');
+  $('#news').hidden = false; $('#newsTrack').scrollLeft = 0; newsMark(0);
+}
+function newsMark(i) {
+  newsIdx = i;
+  $$('#newsDots i').forEach((d, k) => d.classList.toggle('on', k === i));
+  $$('#newsTrack .slide').forEach((d, k) => d.classList.toggle('vis', k === i));
+  $('#newsNext').textContent = i === newsList.length - 1 ? 'Los geht’s' : 'Weiter';
+}
+function closeNews() { $('#news').hidden = true; if (afterNews) { afterNews = false; askPermsOnce(); } }
+$('#newsTrack').addEventListener('scroll', e => { const t = e.target, i = Math.round(t.scrollLeft / t.clientWidth); if (i !== newsIdx) newsMark(i); });
+$('#newsNext').addEventListener('click', () => {
+  if (newsIdx >= newsList.length - 1) return closeNews();
+  const t = $('#newsTrack'); t.scrollTo({left: (newsIdx + 1) * t.clientWidth, behavior: 'smooth'}); newsMark(newsIdx + 1);
+});
+$('#newsClose').addEventListener('click', closeNews);
+
+/* ---------- Berechtigungen: einmal gesammelt beim ersten Start ---------- */
+function askPermsOnce() {
+  if (!N || LS.get('permAsked', false)) return;
+  LS.set('permAsked', true);
+  const p = J(N.perms(), {});
+  if (p.media && p.notif) return;
+  openSheet('Berechtigungen', '<p>Damit SicherWerk arbeiten kann, braucht es zwei Erlaubnisse. Android fragt gleich danach:</p>' +
+    '<div class="perm"><div><b>Fotos und Videos</b><small>Zum Lesen und Sichern auf deinen Server. Dazu gehört der Aufnahmeort, damit Originale unverändert ankommen.</small></div></div>' +
+    '<div class="perm"><div><b>Benachrichtigungen</b><small>Zeigt den Fortschritt, solange gesichert wird.</small></div></div>' +
+    '<p class="muted" style="font-size:12.5px">Alles Weitere (Neustart nach Updates, Apps installieren) findest du später in den Einstellungen.</p>' +
+    '<button class="btn solid wide" id="permGo">Weiter</button>');
+  $('#permGo').onclick = () => { N.askAll(); };
+}
+
+/* ---------- Feedback ---------- */
+const FB = {
+  type: ['Lob', 'Fehler', 'Idee / Wunsch', 'Frage'],
+  area: ['Sicherung', 'Automatik', 'Ordner', 'Aufräumen', 'Server-Verbindung', 'Boxi', 'Updates', 'Design', 'Sonstiges'],
+  quick: ['Sicherung startet nicht', 'Server nicht erreichbar', 'Anmeldung klappt nicht', 'Neue Fotos werden nicht gesichert', 'Akku wird stärker belastet', 'Dateien doppelt auf dem Server', 'Aufräumen löscht nicht', 'Update klappt nicht', 'Gefällt mir sehr']
+};
+const fbSel = {type: 'Lob', area: new Set(), quick: new Set(), rate: 0};
+function fbRender() {
+  $('#fbType').innerHTML = FB.type.map(t => `<button class="chip ${fbSel.type === t ? 'on' : ''}" data-fbt="${t}">${t}</button>`).join('');
+  $('#fbArea').innerHTML = FB.area.map(t => `<button class="chip ${fbSel.area.has(t) ? 'on' : ''}" data-fba="${t}">${t}</button>`).join('');
+  $('#fbQuick').innerHTML = FB.quick.map(t => `<button class="chip ${fbSel.quick.has(t) ? 'on' : ''}" data-fbq="${t}">${t}</button>`).join('');
+  const words = ['', 'geht so', 'okay', 'gut', 'sehr gut', 'großartig'];
+  $('#fbRate').innerHTML = [1, 2, 3, 4, 5].map(i => `<button class="${i <= fbSel.rate ? 'on' : ''}" data-fbr="${i}" aria-label="${i} von 5"></button>`).join('') + `<span>${fbSel.rate ? fbSel.rate + ' / 5 · ' + words[fbSel.rate] : 'antippen'}</span>`;
+}
+const devInfo = () => { try { return N ? N.deviceInfo() : navigator.userAgent; } catch (e) { return ''; } };
+function openFeedback() { fbRender(); $('#fbDevInfo').textContent = 'SicherWerk ' + VER + ' · ' + devInfo(); $('#fb').hidden = false; }
+function closeFeedback() { $('#fb').hidden = true; }
+function fbCompose() {
+  const L = ['SicherWerk ' + VER + ' – Feedback', '', 'Art: ' + fbSel.type];
+  if (fbSel.area.size) L.push('Bereich: ' + [...fbSel.area].join(', '));
+  if (fbSel.rate) L.push('Bewertung: ' + '●'.repeat(fbSel.rate) + '○'.repeat(5 - fbSel.rate) + ' (' + fbSel.rate + '/5)');
+  if (fbSel.quick.size) L.push('', ...[...fbSel.quick].map(q => '• ' + q));
+  const txt = $('#fbText').value.trim(); if (txt) L.push('', txt);
+  if ($('#fbDev').checked) {
+    loadStatus();
+    L.push('', '—', 'App: SicherWerk ' + VER, 'Gerät: ' + devInfo(),
+      'Server: ' + (cfg.configured ? 'eingetragen' : 'nicht eingetragen') + ' · Automatik ' + (cfg.auto ? 'an' : 'aus') + ' · nur beim Laden ' + (cfg.charge ? 'ja' : 'nein'),
+      'Gesichert: ' + (st.doneTotal || 0) + ' · Letzte Meldung: ' + (st.lastMsg || '–'));
+  }
+  return L.join('\n');
+}
+$('#fb').addEventListener('click', e => {
+  if (e.target.id === 'fb') return closeFeedback();
+  const b = e.target.closest('[data-fbt],[data-fba],[data-fbq],[data-fbr]'); if (!b) return;
+  if (b.dataset.fbt) fbSel.type = b.dataset.fbt;
+  const tog = (set, v) => set.has(v) ? set.delete(v) : set.add(v);
+  if (b.dataset.fba) tog(fbSel.area, b.dataset.fba);
+  if (b.dataset.fbq) tog(fbSel.quick, b.dataset.fbq);
+  if (b.dataset.fbr) fbSel.rate = +b.dataset.fbr === fbSel.rate ? 0 : +b.dataset.fbr;
+  fbRender();
+});
+$('#fbClose').addEventListener('click', closeFeedback);
+$('#fbSend').addEventListener('click', () => {
+  const text = fbCompose();
+  if (N) N.share('SicherWerk ' + VER + ' – Feedback', text);
+  else { try { navigator.clipboard.writeText(text); toast('In die Zwischenablage kopiert'); } catch (e) {} }
+  closeFeedback(); $('#fbText').value = ''; fbSel.area.clear(); fbSel.quick.clear(); fbSel.rate = 0;
+});
+
+/* ---------- Selbst-Update über den Repo-Kanal (latest.json) ---------- */
+let updInfo = null, sessionSkip = '';
+async function checkUpdate(manual) {
+  if (!manual && (!app.autoUpdate || !N)) return;
+  if (!$('#upd').hidden) return;
+  try {
+    const r = await (await fetch('https://raw.githubusercontent.com/' + UPD_REPO + '/main/latest.json?t=' + Date.now(), {cache: 'no-store'})).json();
+    const tag = String(r.version || '');
+    LS.set('updLast', 'Zuletzt geprüft: ' + new Date().toLocaleString('de-DE', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'}) + ' · neueste Version ' + (tag || '–'));
+    if (view === 'set') renderSettings();
+    if (!tag || !r.url || vNum(tag) <= vNum(VER)) { if (manual) toast('SicherWerk ist aktuell'); return; }
+    if (!manual && sessionSkip === tag) return;
+    updInfo = {tag, url: r.url, size: r.size, sha: r.sha256, notes: r.notes || '', date: r.date};
+    openUpd();
+  } catch (e) { if (manual) toast('Update-Suche fehlgeschlagen'); }
+}
+function openUpd() {
+  const u = updInfo; if (!u) return;
+  $('#updTitle').textContent = 'Update auf ' + u.tag + ' verfügbar';
+  $('#updSub').textContent = 'Installiert: ' + VER + (u.size ? ' · ' + (u.size / 1048576).toFixed(2).replace('.', ',') + ' MB' : '') + (u.date ? ' · ' + new Date(u.date).toLocaleDateString('de-DE') : '');
+  $('#updNotes').textContent = u.notes.replace(/[#*`]/g, '').trim() || 'Neue Version von SicherWerk.';
+  $('#updBar').hidden = true; $('#updState').textContent = ''; $('#updGo').disabled = false; $('#updGo').textContent = 'Jetzt installieren';
+  $('#updRelaunch').hidden = !N || N.canOverlay();
+  $('#upd').hidden = false;
+}
+function closeUpd() { $('#upd').hidden = true; if (updInfo) sessionSkip = updInfo.tag; }
+$('#updClose').addEventListener('click', closeUpd);
+$('#relaunchAllow').addEventListener('click', () => N && N.allowOverlay());
+$('#updGo').addEventListener('click', () => {
+  if (!updInfo) return;
+  if (!N) return window.open(updInfo.url);
+  if (!N.canInstall()) {
+    LS.set('pendingUpd', Object.assign({at: Date.now()}, updInfo));
+    $('#updState').textContent = 'Erlaube SicherWerk einmalig „Unbekannte Apps installieren“. Danach geht es automatisch weiter.';
+    return N.allowInstall();
+  }
+  $('#updGo').disabled = true; $('#updGo').textContent = 'Lade herunter …';
+  $('#updBar').hidden = false; $('#updFill').style.width = '0';
+  N.installUpdate(updInfo.url, updInfo.size || 0, updInfo.sha || '');
+});
+window.onUpdProgress = pc => {
+  if (pc > 100) { $('#updFill').style.width = '100%'; $('#updGo').textContent = 'Installation läuft …'; $('#updState').textContent = 'Android fragt gleich nach der Bestätigung. Danach startet SicherWerk neu.'; return; }
+  $('#updFill').style.width = pc + '%'; $('#updState').textContent = pc + ' %';
+};
+window.onUpdError = m => { $('#updGo').disabled = false; $('#updGo').textContent = 'Erneut versuchen'; $('#updState').textContent = 'Fehler: ' + m; };
+function resumePendingUpdate() {
+  const p = LS.get('pendingUpd', null); if (!p) return false;
+  LS.set('pendingUpd', null);
+  if (Date.now() - p.at > 10 * 60000 || !N || !N.canInstall() || vNum(p.tag) <= vNum(VER)) return false;
+  updInfo = p; openUpd(); setTimeout(() => $('#updGo').click(), 400); return true;
+}
+
+/* ---------- Zurück-Taste / Fortsetzen ---------- */
+window.onBack = () => {
+  for (const id of ['#upd', '#fb', '#sheet', '#news']) if (!$(id).hidden) { if (id === '#upd') closeUpd(); else if (id === '#news') closeNews(); else $(id).hidden = true; return true; }
+  if (view !== 'home') { show('home'); return true; }
+  return false;
+};
+window.onResume = () => {
+  sessionSkip = '';
+  loadCfg(); loadStatus(); wasRunning = !!st.running;
+  if (view === 'home') { renderHome(); N && N.scan(); }
+  if (view === 'set') renderSettings();
+  if (view === 'fold') renderFolders();
+  setTimeout(() => { if (!resumePendingUpdate()) checkUpdate(false); }, 800);
+};
+
+/* ---------- Start ---------- */
+loadCfg(); loadStatus(); wasRunning = !!st.running;
+renderHome(); N && N.scan();
+(() => {
+  const sp = $('#splash'); if (!sp) return;
+  const hide = () => { sp.classList.add('out'); setTimeout(() => { sp.remove(); maybeShowNews(); }, 300); };
+  setTimeout(hide, 1150);
+  sp.addEventListener('click', hide, {once: true});
+})();
+setTimeout(() => { if (!resumePendingUpdate()) checkUpdate(false); }, 2600);
+setTimeout(() => { try { const v = N ? N.updatedTo() : ''; if (v) toast('SicherWerk ' + v + ' ist installiert'); } catch (e) {} }, 2300);
