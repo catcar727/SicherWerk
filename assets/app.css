@@ -261,3 +261,14 @@ nav button{font-size:11.5px;letter-spacing:0}
 .mini{margin-top:8px;background:none;border:1px solid var(--line2);color:var(--tx2);font:inherit;font-size:11.5px;padding:4px 11px;border-radius:999px;cursor:pointer}
 .mini.on{background:var(--sel-bg);color:var(--sel-tx);border-color:var(--sel-bg)}
 #cleanFold .fold.prot .n{color:var(--mu)}
+
+.rowbtn{display:flex;justify-content:space-between;align-items:center;width:100%;background:none;border:0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);color:var(--tx);font:inherit;font-size:15px;font-weight:300;padding:15px 0;margin-bottom:14px;text-align:left;cursor:pointer}
+.rowbtn .chev{color:var(--mu);font-size:22px;line-height:1}
+.page-ov{position:fixed;inset:0;z-index:1900;background:var(--bg);display:flex;flex-direction:column;padding:calc(var(--sat,0px) + 14px) 22px 0}
+.page-ov[hidden]{display:none}
+.ov-h{display:flex;align-items:center;gap:12px;margin-bottom:10px}
+.ov-h b{flex:1;font-weight:300;font-size:19px}
+.ov-body{flex:1;overflow:auto;margin:0 -22px;padding:0 22px}
+.ov-f{padding:12px 0 calc(var(--sab,0px) + 16px);border-top:1px solid var(--line);background:var(--bg)}
+.ov-f .muted{font-size:12.5px;margin-bottom:10px}
+.cust[hidden]{display:none}
