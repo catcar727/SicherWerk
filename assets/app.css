@@ -270,3 +270,8 @@ nav button{font-size:11.5px;letter-spacing:0}
 .mini.on{background:rgba(124,192,138,.16);color:var(--ok);border-color:var(--ok);box-shadow:0 0 10px rgba(124,192,138,.55)}
 #cleanFold .fold.prot .p{color:var(--ok)}
 #cleanBtn:not(:disabled){border:1px solid #e5503c;box-shadow:0 0 14px rgba(229,80,60,.45)}
+
+.arr{background:none;border:0;color:var(--tx2);font:inherit;font-size:15px;width:26px;height:30px;padding:0;margin-right:-6px;cursor:pointer;flex:none}
+.arr.no{visibility:hidden}
+.sw.part span{border-color:var(--tx2)}
+.sw.part span:before{transform:translateX(9px);background:var(--tx2)}

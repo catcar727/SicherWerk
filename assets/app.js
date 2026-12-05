@@ -198,15 +198,44 @@ function cleanPrep() {
   $('#cleanBtn').disabled = true;
   if (N) N.cleanPrep(JSON.stringify(cleanFilter()));
 }
+let cleanOpen = new Set(), cleanTree = {};
+function buildTree(fl) {
+  const root = {key: '', kids: {}, ids: [], n: 0, b: 0}; cleanTree = {'': root};
+  fl.forEach(f => {
+    let segs = String(f.path || '').split('/').filter(Boolean);
+    if (!segs.length) segs = [f.name || 'Ohne Ordner'];
+    let nd = root;
+    segs.forEach(sg => {
+      const k = nd.key + '/' + sg;
+      nd = nd.kids[sg] || (nd.kids[sg] = cleanTree[k] = {key: k, name: sg, kids: {}, ids: [], n: 0, b: 0, nev: 0});
+      nd.ids.push(f.id); nd.n += f.n; nd.b += f.b; if (f.never) nd.nev++;
+    });
+  });
+  return root;
+}
+function nodeRows(nd, depth) {
+  return Object.values(nd.kids).sort((x, y) => ((x.nev === x.ids.length) - (y.nev === y.ids.length)) || (y.b - x.b) || x.name.localeCompare(y.name)).map(c => {
+    const kids = Object.keys(c.kids).length, open = cleanOpen.has(c.key), all = c.nev === c.ids.length;
+    const sel = c.ids.filter(i => !cleanInfo.folders.find(f => f.id === i).never);
+    const on = sel.filter(i => !cleanSel || cleanSel.has(i)).length;
+    const sub = all ? 'Wird nie aufgeräumt' : (kids ? c.ids.length + ' Ordner · ' : '') + (c.n ? c.n + (c.n === 1 ? ' Datei' : ' Dateien') + ' · ' + fmtB(c.b) : 'nichts Gesichertes im Zeitraum');
+    return `<div class="fold ${all ? 'prot' : c.n ? '' : 'none'}" data-k="${esc(c.key)}" style="padding-left:${depth * 18}px">` +
+      `<button class="arr ${kids ? '' : 'no'}" data-open="1" aria-label="Aufklappen">${kids ? (open ? '▾' : '▸') : ''}</button>` +
+      `<div class="l"><div class="n">${esc(c.name)}</div><div class="p">${sub}</div><button class="mini ${all ? 'on' : ''}" data-lock="1">${all ? '✓ Nie aufräumen' : 'Nie aufräumen'}</button></div>` +
+      `<label class="sw"><input type="checkbox" ${all || !sel.length ? 'disabled' : ''} ${sel.length && on === sel.length ? 'checked' : ''} ${on && on < sel.length ? 'data-part="1"' : ''}><span></span></label></div>` +
+      (kids && open ? nodeRows(c, depth + 1) : '');
+  }).join('');
+}
+function renderCleanTree() {
+  const fl = cleanInfo.folders || [];
+  $('#cleanFold').innerHTML = fl.length ? nodeRows(buildTree(fl), 0) : '<div class="empty">Keine Ordner mit Fotos oder Videos gefunden. Erlaube zuerst den Zugriff auf Fotos.</div>';
+  $$('#cleanFold input[data-part]').forEach(i => { i.indeterminate = true; i.parentElement.classList.add('part'); });
+}
 window.onCleanPrep = r => {
   cleanInfo = r;
-  const fl = (r.folders || []).slice().sort((a, b) => (a.never - b.never) || (b.b - a.b) || (a.name || '').localeCompare(b.name || ''));
-  cleanIds = fl.filter(f => !f.never).map(f => f.id);
+  cleanIds = (r.folders || []).filter(f => !f.never).map(f => f.id);
   if (cleanSel) { cleanSel = new Set([...cleanSel].filter(i => cleanIds.includes(i))); }
-  $('#cleanFold').innerHTML = fl.length ? fl.map(f => {
-    const sub = f.never ? 'Wird nie aufgeräumt' : f.n ? f.n + (f.n === 1 ? ' Datei' : ' Dateien') + ' · ' + fmtB(f.b) : 'nichts Gesichertes im Zeitraum';
-    return `<div class="fold ${f.never ? 'prot' : f.n ? '' : 'none'}" data-id="${esc(f.id)}"><div class="l"><div class="n">${esc(f.name)}</div><div class="p">${sub}</div><button class="mini ${f.never ? 'on' : ''}" data-lock="1">${f.never ? '✓ Nie aufräumen' : 'Nie aufräumen'}</button></div><label class="sw"><input type="checkbox" ${f.never ? 'disabled' : (!cleanSel || cleanSel.has(f.id)) ? 'checked' : ''}><span></span></label></div>`;
-  }).join('') : '<div class="empty">Keine Ordner mit Fotos oder Videos gefunden. Erlaube zuerst den Zugriff auf Fotos.</div>';
+  renderCleanTree();
   $('#cleanStat').innerHTML = `<div>${r.count}<small>${r.count === 1 ? 'Datei' : 'Dateien'} gesichert</small></div><div>${fmtB(r.bytes)}<small>wären frei</small></div>`;
   $('#cleanBtn').disabled = !r.count;
 };
@@ -216,18 +245,26 @@ $('#cleanAge').addEventListener('click', e => {
 });
 ['cFrom', 'cTo'].forEach(id => $('#' + id).addEventListener('change', () => { $('#cleanMsg').textContent = ''; cleanPrep(); }));
 $('#cleanFold').addEventListener('click', e => {
-  const b = e.target.closest('[data-lock]'); if (!b) return;
-  const row = b.closest('.fold'), id = row.dataset.id;
-  const cur = new Set((cleanInfo && cleanInfo.folders || []).filter(f => f.never).map(f => f.id));
-  cur.has(id) ? cur.delete(id) : cur.add(id);
+  const row = e.target.closest('.fold'); if (!row) return;
+  const nd = cleanTree[row.dataset.k]; if (!nd) return;
+  if (e.target.closest('[data-open]')) {
+    if (!Object.keys(nd.kids).length) return;
+    cleanOpen.has(nd.key) ? cleanOpen.delete(nd.key) : cleanOpen.add(nd.key);
+    renderCleanTree(); return;
+  }
+  if (!e.target.closest('[data-lock]')) return;
+  const cur = new Set((cleanInfo.folders || []).filter(f => f.never).map(f => f.id));
+  const all = nd.ids.every(i => cur.has(i));
+  nd.ids.forEach(i => all ? cur.delete(i) : (cur.add(i), cleanSel && cleanSel.delete(i)));
   N && N.setNoClean(JSON.stringify([...cur]));
-  if (cleanSel) cleanSel.delete(id);
   $('#cleanMsg').textContent = ''; cleanPrep();
 });
 $('#cleanFold').addEventListener('change', e => {
   const row = e.target.closest('.fold'); if (!row) return;
+  const nd = cleanTree[row.dataset.k]; if (!nd) return;
   if (!cleanSel) cleanSel = new Set(cleanIds);
-  e.target.checked ? cleanSel.add(row.dataset.id) : cleanSel.delete(row.dataset.id);
+  const never = new Set((cleanInfo.folders || []).filter(f => f.never).map(f => f.id));
+  nd.ids.filter(i => !never.has(i)).forEach(i => e.target.checked ? cleanSel.add(i) : cleanSel.delete(i));
   if (cleanSel.size === cleanIds.length) cleanSel = null;
   $('#cleanMsg').textContent = ''; cleanPrep();
 });
@@ -385,6 +422,7 @@ const INTRO = [
   {art: 'feedback', t: 'Feedback & Updates', p: 'Unten in der Leiste: Feedback mit Vorauswahl und Einstellungen. Neue Versionen findet SicherWerk bei jedem Öffnen selbst.'}
 ];
 const NEWS = [
+  {v: '1.13', art: 'clean', t: 'Ordner zum Aufklappen', p: 'Im Aufräumen zeigen sich die Ordner jetzt als Baum: DCIM, Pictures oder Movies lassen sich mit dem Pfeil öffnen, darunter wählst du jeden Unterordner einzeln aus. Der Schalter und „Nie aufräumen“ am oberen Ordner gelten für alles darunter.'},
   {v: '1.12', art: 'clean', t: 'Aufräumen mit Farbe', p: '„Alle / keine“ leuchtet rot, „Nie aufräumen“ und geschützte Ordner grün, der Knopf „Platz freigeben“ trägt einen roten Schein. So erkennst du auf einen Blick, was Platz freigibt und was geschützt bleibt.'},
   {v: '1.10', art: 'bolt', t: 'Fortschritt in der Benachrichtigung', p: 'Die Benachrichtigung zählt jetzt zuverlässig mit – auch wenn die App geschlossen oder der Bildschirm aus ist: „Sichere 1187 von 5993 · 41 % · 8,4 MB/s“.'},
   {v: '1.9', art: 'bolt', t: 'Übertragungsgeschwindigkeit', p: 'Während der Sicherung siehst du jetzt die Geschwindigkeit (z. B. 8,4 MB/s) und die geschätzte Restzeit – auf der Startseite, in den Details und im Statussymbol. Das Protokoll hält fest, wann und warum eine Sicherung gestartet und beendet wurde.'},

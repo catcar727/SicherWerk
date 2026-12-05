@@ -416,7 +416,7 @@ public class MainActivity extends Activity {
                     org.json.JSONArray fa = new org.json.JSONArray();
                     Set<String> never = Store.get(MainActivity.this).noClean();
                     for (Map.Entry<String, long[]> e : c.fold.entrySet())
-                        fa.put(new JSONObject().put("id", e.getKey()).put("name", c.foldName.get(e.getKey())).put("n", e.getValue()[0]).put("b", e.getValue()[1]).put("never", never.contains(e.getKey())));
+                        fa.put(new JSONObject().put("id", e.getKey()).put("name", c.foldName.get(e.getKey())).put("path", c.foldPath.get(e.getKey())).put("n", e.getValue()[0]).put("b", e.getValue()[1]).put("never", never.contains(e.getKey())));
                     js("window.onCleanPrep&&onCleanPrep(" + new JSONObject().put("count", c.items.size()).put("bytes", c.bytes).put("folders", fa) + ")");
                 } catch (Exception ignored) { }
             }, "sw-clean").start();

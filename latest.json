@@ -1,3 +1,3 @@
-{"app":"SicherWerk","package":"de.hitzler.sicherwerk","version":"1.12","versionCode":13,
- "url":"https://raw.githubusercontent.com/catcar727/SicherWerk/main/apk/sicherwerk-1.12-release.apk",
- "size":119803,"sha256":"7522be3117ffa75dfe99b69ef01c93efb33773ae381e6257ee0a0f10883cd605","date":"2026-12-05","notes":"Aufräumen mit Farbe: Alle/keine rot mit Schein, Nie aufräumen grün; eigene Ordnerseite wieder entfernt."}
+{"app":"SicherWerk","package":"de.hitzler.sicherwerk","version":"1.13","versionCode":14,
+ "url":"https://raw.githubusercontent.com/catcar727/SicherWerk/main/apk/sicherwerk-1.13-release.apk",
+ "size":119803,"sha256":"74fe242f55aa8dde05ffef713ffc66075f81ad958dfa962097635ef2ef8477ad","date":"2026-12-05","notes":"Aufräumen: Ordner als aufklappbarer Baum (DCIM → Camera …), Unterordner einzeln wählbar."}

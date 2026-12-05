@@ -44,7 +44,7 @@ final class Engine {
     static volatile Runnable listener;
 
     static final class Item {
-        String key, name, bucketId, bucket, remoteDir;
+        String key, name, bucketId, bucket, remoteDir, path;
         boolean video;
         long id, size, taken;
         Uri uri;
@@ -133,7 +133,7 @@ final class Engine {
         Uri base = video ? MediaStore.Video.Media.EXTERNAL_CONTENT_URI : MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
         String[] proj = {MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.SIZE,
                 MediaStore.MediaColumns.DATE_ADDED, MediaStore.MediaColumns.DATE_MODIFIED,
-                MediaStore.MediaColumns.BUCKET_ID, MediaStore.MediaColumns.BUCKET_DISPLAY_NAME, "datetaken"};
+                MediaStore.MediaColumns.BUCKET_ID, MediaStore.MediaColumns.BUCKET_DISPLAY_NAME, "datetaken", MediaStore.MediaColumns.RELATIVE_PATH};
         try (Cursor q = c.getContentResolver().query(base, proj, null, null, null)) {
             if (q == null) return;
             while (q.moveToNext()) {
@@ -146,6 +146,7 @@ final class Engine {
                 it.taken = tk > 0 ? tk : (mod > 0 ? mod : added);
                 it.bucketId = q.isNull(5) ? "0" : String.valueOf(q.getLong(5));
                 it.bucket = q.isNull(6) ? "Ohne Ordner" : q.getString(6);
+                it.path = q.isNull(8) ? "" : q.getString(8);
                 it.key = (video ? "v" : "i") + it.id;
                 it.uri = ContentUris.withAppendedId(base, it.id);
                 if (it.name == null || it.name.isEmpty()) it.name = it.key + (video ? ".mp4" : ".jpg");
@@ -359,6 +360,7 @@ final class Engine {
         /** Ordner mit gesicherten Dateien: id → {Anzahl im Zeitraum, Bytes im Zeitraum} */
         Map<String, long[]> fold = new java.util.LinkedHashMap<>();
         Map<String, String> foldName = new java.util.HashMap<>();
+        Map<String, String> foldPath = new java.util.HashMap<>();
     }
 
     /** Auf dem Gerät noch vorhandene, laut Protokoll gesicherte Dateien, aufgenommen von from bis to (ms), nur aus buckets (null = alle Ordner). */
@@ -371,6 +373,7 @@ final class Engine {
             // alle Ordner auf dem Handy listen, auch wenn noch nichts daraus gesichert ist
             long[] f = r.fold.get(it.bucketId);
             if (f == null) { f = new long[2]; r.fold.put(it.bucketId, f); }
+            r.foldPath.put(it.bucketId, it.path == null ? "" : it.path);
             r.foldName.put(it.bucketId, it.bucket == null || it.bucket.isEmpty() ? "Ohne Ordner" : it.bucket);
             String[] d = r.done.get(it.key);
             if (d == null) continue;
