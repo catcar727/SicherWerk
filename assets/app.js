@@ -209,12 +209,7 @@ window.onCleanPrep = r => {
   }).join('') : '<div class="empty">Keine Ordner mit Fotos oder Videos gefunden. Erlaube zuerst den Zugriff auf Fotos.</div>';
   $('#cleanStat').innerHTML = `<div>${r.count}<small>${r.count === 1 ? 'Datei' : 'Dateien'} gesichert</small></div><div>${fmtB(r.bytes)}<small>wären frei</small></div>`;
   $('#cleanBtn').disabled = !r.count;
-  const nAll = cleanIds.length, nSel = cleanSel ? cleanSel.size : nAll, nProt = fl.length - nAll;
-  $('#cleanFoldTxt').textContent = (cleanSel ? `${nSel} von ${nAll} Ordnern` : `Alle Ordner (${nAll})`) + (nProt ? ` · ${nProt} geschützt` : '');
-  $('#foldStat').textContent = `${r.count} ${r.count === 1 ? 'Datei' : 'Dateien'} · ${fmtB(r.bytes)} wären frei`;
 };
-$('#cleanFoldBtn').addEventListener('click', () => { $('#foldPage').hidden = false; });
-['foldClose', 'foldDone'].forEach(id => $('#' + id).addEventListener('click', () => { $('#foldPage').hidden = true; }));
 $('#cleanAge').addEventListener('click', e => {
   const b = e.target.closest('[data-d]'); if (!b) return;
   cleanMode = b.dataset.d; $('#cleanMsg').textContent = ''; cleanPrep();
@@ -390,7 +385,7 @@ const INTRO = [
   {art: 'feedback', t: 'Feedback & Updates', p: 'Unten in der Leiste: Feedback mit Vorauswahl und Einstellungen. Neue Versionen findet SicherWerk bei jedem Öffnen selbst.'}
 ];
 const NEWS = [
-  {v: '1.11', art: 'clean', t: 'Ordner auf eigener Seite', p: 'Die Ordnerauswahl im Aufräumen hat jetzt eine eigene Seite mit viel Platz: alle Ordner, „Nie aufräumen“ und die Menge, die frei würde – oben im Aufräumen steht nur noch eine Zeile mit deiner Auswahl.'},
+  {v: '1.12', art: 'clean', t: 'Aufräumen mit Farbe', p: '„Alle / keine“ leuchtet rot, „Nie aufräumen“ und geschützte Ordner grün, der Knopf „Platz freigeben“ trägt einen roten Schein. So erkennst du auf einen Blick, was Platz freigibt und was geschützt bleibt.'},
   {v: '1.10', art: 'bolt', t: 'Fortschritt in der Benachrichtigung', p: 'Die Benachrichtigung zählt jetzt zuverlässig mit – auch wenn die App geschlossen oder der Bildschirm aus ist: „Sichere 1187 von 5993 · 41 % · 8,4 MB/s“.'},
   {v: '1.9', art: 'bolt', t: 'Übertragungsgeschwindigkeit', p: 'Während der Sicherung siehst du jetzt die Geschwindigkeit (z. B. 8,4 MB/s) und die geschätzte Restzeit – auf der Startseite, in den Details und im Statussymbol. Das Protokoll hält fest, wann und warum eine Sicherung gestartet und beendet wurde.'},
   {v: '1.8', art: 'clean', t: 'Ordner schützen', p: 'Im Aufräumen siehst du jetzt alle Ordner deines Handys. Mit „Nie aufräumen“ schützt du einzelne Ordner dauerhaft – aus ihnen wird nie etwas gelöscht, egal was du sonst auswählst.'},
@@ -558,7 +553,7 @@ function resumePendingUpdate() {
 
 /* ---------- Zurück-Taste / Fortsetzen ---------- */
 window.onBack = () => {
-  for (const id of ['#upd', '#fb', '#sheet', '#news', '#foldPage']) if (!$(id).hidden) { if (id === '#upd') closeUpd(); else if (id === '#news') closeNews(); else $(id).hidden = true; return true; }
+  for (const id of ['#upd', '#fb', '#sheet', '#news']) if (!$(id).hidden) { if (id === '#upd') closeUpd(); else if (id === '#news') closeNews(); else $(id).hidden = true; return true; }
   if (view !== 'home') { show('home'); return true; }
   return false;
 };

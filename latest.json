@@ -1,3 +1,3 @@
-{"app":"SicherWerk","package":"de.hitzler.sicherwerk","version":"1.11","versionCode":12,
- "url":"https://raw.githubusercontent.com/catcar727/SicherWerk/main/apk/sicherwerk-1.11-release.apk",
- "size":119803,"sha256":"12650cdcf52284f9bc103b592f22f19b40809c48723397a08661dd4e8b798e6e","date":"2026-12-05","notes":"Ordnerauswahl im Aufräumen auf eigener Seite; Datumsfelder nur bei Eigener Zeitraum sichtbar."}
+{"app":"SicherWerk","package":"de.hitzler.sicherwerk","version":"1.12","versionCode":13,
+ "url":"https://raw.githubusercontent.com/catcar727/SicherWerk/main/apk/sicherwerk-1.12-release.apk",
+ "size":119803,"sha256":"7522be3117ffa75dfe99b69ef01c93efb33773ae381e6257ee0a0f10883cd605","date":"2026-12-05","notes":"Aufräumen mit Farbe: Alle/keine rot mit Schein, Nie aufräumen grün; eigene Ordnerseite wieder entfernt."}

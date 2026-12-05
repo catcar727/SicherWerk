@@ -76,8 +76,8 @@
       <div class="fld"><label for="cTo">Bis (Aufnahmedatum)</label><input id="cTo" type="date"></div>
       <small class="muted">Leer lassen = ohne Grenze.</small>
     </div>
-    <div class="fb-l">Ordner</div>
-    <button class="rowbtn" id="cleanFoldBtn"><span id="cleanFoldTxt">Alle Ordner</span><span class="chev">›</span></button>
+    <div class="fb-l fb-row">Ordner <button class="linkbtn inl" id="cleanAll">Alle / keine</button></div>
+    <div id="cleanFold"></div>
     <div class="bigstat" id="cleanStat"></div>
     <button class="btn solid wide" id="cleanBtn" disabled>Platz freigeben</button>
     <div class="testmsg" id="cleanMsg"></div>
@@ -90,12 +90,6 @@
   </section>
 </main>
 
-<div id="foldPage" class="page-ov" hidden>
-  <div class="ov-h"><button class="ring-btn small" id="foldClose" aria-label="Zurück"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><b>Ordner zum Aufräumen</b><button class="linkbtn inl" id="cleanAll">Alle / keine</button></div>
-  <div class="note" id="foldNote">Aus diesen Ordnern wird Platz freigegeben. „Nie aufräumen“ schützt einen Ordner dauerhaft.</div>
-  <div class="ov-body"><div id="cleanFold"></div></div>
-  <div class="ov-f"><div class="muted" id="foldStat"></div><button class="btn solid wide" id="foldDone">Fertig</button></div>
-</div>
 <div id="sheet" class="sheet" hidden><div class="sheet-in"><div class="sheet-h"><b id="sheetTitle"></b><button class="ring-btn small" id="sheetClose" aria-label="Schließen"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></button></div><div id="sheetBody"></div></div></div>
 <div id="toast"></div>
 
