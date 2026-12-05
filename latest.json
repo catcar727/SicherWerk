@@ -1,3 +1,3 @@
-{"app":"SicherWerk","package":"de.hitzler.sicherwerk","version":"1.7","versionCode":8,
- "url":"https://raw.githubusercontent.com/catcar727/SicherWerk/main/apk/sicherwerk-1.7-release.apk",
- "size":115707,"sha256":"5cd85a5c3d38a90c426f458ced66e93e7651b4b4092b337437a3237ec0d84109","date":"2026-12-05","notes":"Android 17: Erlaubnis Geräte im lokalen Netzwerk wird angefragt, damit der Heimserver erreichbar ist."}
+{"app":"SicherWerk","package":"de.hitzler.sicherwerk","version":"1.8","versionCode":9,
+ "url":"https://raw.githubusercontent.com/catcar727/SicherWerk/main/apk/sicherwerk-1.8-release.apk",
+ "size":115707,"sha256":"6a2fe2a8cf61bbe2a85b5e3703188bbea33ab867c30842357c4da6366b2d3b57","date":"2026-12-05","notes":"Aufräumen: alle Handy-Ordner wählbar, Ordner können dauerhaft auf Nie aufräumen gesetzt werden."}

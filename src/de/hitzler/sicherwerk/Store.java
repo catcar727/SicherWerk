@@ -66,6 +66,19 @@ final class Store extends SQLiteOpenHelper {
         return s;
     }
 
+    /** Ordner, die beim Aufräumen nie angefasst werden. */
+    Set<String> noClean() {
+        Set<String> s = new HashSet<>();
+        for (String x : sp.getString("noclean", "").split(",")) if (!x.isEmpty()) s.add(x);
+        return s;
+    }
+
+    void setNoClean(Set<String> s) {
+        StringBuilder b = new StringBuilder();
+        for (String x : s) { if (b.length() > 0) b.append(','); b.append(x); }
+        sp.edit().putString("noclean", b.toString()).apply();
+    }
+
     void setExcluded(Set<String> s) {
         StringBuilder b = new StringBuilder();
         for (String x : s) { if (b.length() > 0) b.append(','); b.append(x); }

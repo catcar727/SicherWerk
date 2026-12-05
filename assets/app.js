@@ -192,9 +192,13 @@ function cleanPrep() {
 }
 window.onCleanPrep = r => {
   cleanInfo = r;
-  const fl = (r.folders || []).slice().sort((a, b) => b.b - a.b);
-  cleanIds = fl.map(f => f.id);
-  $('#cleanFold').innerHTML = fl.length ? fl.map(f => `<div class="fold ${f.n ? '' : 'none'}" data-id="${esc(f.id)}"><div class="l"><div class="n">${esc(f.name)}</div><div class="p">${f.n ? f.n + (f.n === 1 ? ' Datei' : ' Dateien') + ' · ' + fmtB(f.b) : 'nichts im Zeitraum'}</div></div><label class="sw"><input type="checkbox" ${!cleanSel || cleanSel.has(f.id) ? 'checked' : ''}><span></span></label></div>`).join('') : '<div class="empty">Noch keine gesicherten Dateien auf diesem Handy.</div>';
+  const fl = (r.folders || []).slice().sort((a, b) => (a.never - b.never) || (b.b - a.b) || (a.name || '').localeCompare(b.name || ''));
+  cleanIds = fl.filter(f => !f.never).map(f => f.id);
+  if (cleanSel) { cleanSel = new Set([...cleanSel].filter(i => cleanIds.includes(i))); }
+  $('#cleanFold').innerHTML = fl.length ? fl.map(f => {
+    const sub = f.never ? 'Wird nie aufgeräumt' : f.n ? f.n + (f.n === 1 ? ' Datei' : ' Dateien') + ' · ' + fmtB(f.b) : 'nichts Gesichertes im Zeitraum';
+    return `<div class="fold ${f.never ? 'prot' : f.n ? '' : 'none'}" data-id="${esc(f.id)}"><div class="l"><div class="n">${esc(f.name)}</div><div class="p">${sub}</div><button class="mini ${f.never ? 'on' : ''}" data-lock="1">${f.never ? '✓ Nie aufräumen' : 'Nie aufräumen'}</button></div><label class="sw"><input type="checkbox" ${f.never ? 'disabled' : (!cleanSel || cleanSel.has(f.id)) ? 'checked' : ''}><span></span></label></div>`;
+  }).join('') : '<div class="empty">Keine Ordner mit Fotos oder Videos gefunden. Erlaube zuerst den Zugriff auf Fotos.</div>';
   $('#cleanStat').innerHTML = `<div>${r.count}<small>${r.count === 1 ? 'Datei' : 'Dateien'} gesichert</small></div><div>${fmtB(r.bytes)}<small>wären frei</small></div>`;
   $('#cleanBtn').disabled = !r.count;
 };
@@ -203,6 +207,15 @@ $('#cleanAge').addEventListener('click', e => {
   cleanMode = b.dataset.d; $('#cleanMsg').textContent = ''; cleanPrep();
 });
 ['cFrom', 'cTo'].forEach(id => $('#' + id).addEventListener('change', () => { $('#cleanMsg').textContent = ''; cleanPrep(); }));
+$('#cleanFold').addEventListener('click', e => {
+  const b = e.target.closest('[data-lock]'); if (!b) return;
+  const row = b.closest('.fold'), id = row.dataset.id;
+  const cur = new Set((cleanInfo && cleanInfo.folders || []).filter(f => f.never).map(f => f.id));
+  cur.has(id) ? cur.delete(id) : cur.add(id);
+  N && N.setNoClean(JSON.stringify([...cur]));
+  if (cleanSel) cleanSel.delete(id);
+  $('#cleanMsg').textContent = ''; cleanPrep();
+});
 $('#cleanFold').addEventListener('change', e => {
   const row = e.target.closest('.fold'); if (!row) return;
   if (!cleanSel) cleanSel = new Set(cleanIds);
@@ -364,6 +377,7 @@ const INTRO = [
   {art: 'feedback', t: 'Feedback & Updates', p: 'Unten in der Leiste: Feedback mit Vorauswahl und Einstellungen. Neue Versionen findet SicherWerk bei jedem Öffnen selbst.'}
 ];
 const NEWS = [
+  {v: '1.8', art: 'clean', t: 'Ordner schützen', p: 'Im Aufräumen siehst du jetzt alle Ordner deines Handys. Mit „Nie aufräumen“ schützt du einzelne Ordner dauerhaft – aus ihnen wird nie etwas gelöscht, egal was du sonst auswählst.'},
   {v: '1.7', art: 'wifi', t: 'Zugriff aufs Heimnetz', p: 'Android 17 sperrt Apps standardmäßig vom Heimnetz aus. SicherWerk fragt jetzt nach der Erlaubnis „Geräte im lokalen Netzwerk“. Danach erreicht auch ein Handy mit Android 17 deinen Server.'},
   {v: '1.6', art: 'clean', t: 'Aufräumen nach Maß', p: 'Im Aufräumen wählst du jetzt den Zeitraum frei (von – bis Aufnahmedatum) und bestimmst, aus welchen Ordnern Platz freigegeben wird. Jeder Ordner zeigt, wie viele Dateien und wie viel Platz im Zeitraum drinstecken.'},
   {v: '1.5', art: 'wifi', t: 'Lämpchen mit echter Abfrage', p: 'Server, WLAN, Automatik und Laden werden jetzt wirklich abgefragt. Was verfügbar ist, leuchtet dezent grün und flackert leicht; was fehlt, bleibt dunkel.'},

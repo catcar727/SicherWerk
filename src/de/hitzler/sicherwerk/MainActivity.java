@@ -379,6 +379,16 @@ public class MainActivity extends Activity {
             return a.toString();
         }
 
+        /** Ordner, die nie aufgeräumt werden: Liste von IDs als JSON-Array. */
+        @JavascriptInterface public void setNoClean(String json) {
+            try {
+                JSONArray a = new JSONArray(json);
+                Set<String> s = new java.util.HashSet<>();
+                for (int i = 0; i < a.length(); i++) s.add(a.getString(i));
+                Store.get(MainActivity.this).setNoClean(s);
+            } catch (Exception ignored) { }
+        }
+
         @JavascriptInterface public void setFolder(String id, boolean on) {
             Store s = Store.get(MainActivity.this);
             Set<String> e = s.excluded();
@@ -404,8 +414,9 @@ public class MainActivity extends Activity {
                 try {
                     Engine.Clean c = cleanFor(json);
                     org.json.JSONArray fa = new org.json.JSONArray();
+                    Set<String> never = Store.get(MainActivity.this).noClean();
                     for (Map.Entry<String, long[]> e : c.fold.entrySet())
-                        fa.put(new JSONObject().put("id", e.getKey()).put("name", c.foldName.get(e.getKey())).put("n", e.getValue()[0]).put("b", e.getValue()[1]));
+                        fa.put(new JSONObject().put("id", e.getKey()).put("name", c.foldName.get(e.getKey())).put("n", e.getValue()[0]).put("b", e.getValue()[1]).put("never", never.contains(e.getKey())));
                     js("window.onCleanPrep&&onCleanPrep(" + new JSONObject().put("count", c.items.size()).put("bytes", c.bytes).put("folders", fa) + ")");
                 } catch (Exception ignored) { }
             }, "sw-clean").start();

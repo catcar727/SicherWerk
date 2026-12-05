@@ -351,14 +351,17 @@ final class Engine {
         Store st = Store.get(c);
         Clean r = new Clean();
         r.done = st.doneMap();
+        Set<String> never = st.noClean();
         for (Item it : scanAll(c)) {
-            String[] d = r.done.get(it.key);
-            if (d == null) continue;
+            // alle Ordner auf dem Handy listen, auch wenn noch nichts daraus gesichert ist
             long[] f = r.fold.get(it.bucketId);
             if (f == null) { f = new long[2]; r.fold.put(it.bucketId, f); }
             r.foldName.put(it.bucketId, it.bucket == null || it.bucket.isEmpty() ? "Ohne Ordner" : it.bucket);
+            String[] d = r.done.get(it.key);
+            if (d == null) continue;
             if (it.taken > to || it.taken < from) continue;
             f[0]++; f[1] += it.size;
+            if (never.contains(it.bucketId)) continue;      // „Nie aufräumen“
             if (buckets != null && !buckets.contains(it.bucketId)) continue;
             r.items.add(it);
             r.bytes += it.size;
