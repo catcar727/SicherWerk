@@ -159,32 +159,63 @@ $('#foldList').addEventListener('change', e => {
 });
 
 /* ---------- Aufräumen ---------- */
-const AGES = [[30, '30 Tage'], [90, '90 Tage'], [365, '1 Jahr'], [0, 'Alle gesicherten']];
-let cleanDays = 90, cleanInfo = null;
+const AGES = [['d30', 'Älter als 30 Tage'], ['d90', 'Älter als 90 Tage'], ['d365', 'Älter als 1 Jahr'], ['all', 'Alle gesicherten'], ['custom', 'Eigener Zeitraum']];
+let cleanMode = 'd90', cleanInfo = null, cleanSel = null, cleanIds = [];
 function renderAges() {
-  $('#cleanAge').innerHTML = AGES.map(a => `<button class="chip ${cleanDays === a[0] ? 'on' : ''}" data-d="${a[0]}">${a[1]}</button>`).join('');
+  $('#cleanAge').innerHTML = AGES.map(a => `<button class="chip ${cleanMode === a[0] ? 'on' : ''}" data-d="${a[0]}">${a[1]}</button>`).join('');
+  $('#cleanCustom').hidden = cleanMode !== 'custom';
+}
+function cleanFilter() {
+  const DAY = 86400000, MAX = 4102444800000;
+  let from = 0, to = MAX;
+  if (cleanMode[0] === 'd') to = Date.now() - (+cleanMode.slice(1)) * DAY;
+  else if (cleanMode === 'custom') {
+    const f = $('#cFrom').value, t = $('#cTo').value;
+    if (f) from = new Date(f + 'T00:00:00').getTime();
+    if (t) to = new Date(t + 'T23:59:59.999').getTime();
+  }
+  return {from, to, folders: cleanSel ? [...cleanSel] : null};
+}
+const fmtD = ms => new Date(ms).toLocaleDateString('de-DE');
+function cleanSummary() {
+  const f = cleanFilter();
+  let z = cleanMode === 'all' ? 'alle gesicherten' : cleanMode[0] === 'd' ? 'älter als ' + (cleanMode === 'd365' ? '1 Jahr' : cleanMode.slice(1) + ' Tage') :
+    (f.from ? 'ab ' + fmtD(f.from) : 'ohne Startdatum') + (f.to < 4e12 ? ' bis ' + fmtD(f.to) : '');
+  return z + (f.folders ? ', ' + f.folders.length + ' von ' + cleanIds.length + ' Ordnern' : ', alle Ordner');
 }
 function cleanPrep() {
   renderAges(); cleanInfo = null;
   $('#cleanStat').innerHTML = '<div>…<small>Dateien</small></div>';
   $('#cleanBtn').disabled = true;
-  if (N) N.cleanPrep(cleanDays);
+  if (N) N.cleanPrep(JSON.stringify(cleanFilter()));
 }
 window.onCleanPrep = r => {
   cleanInfo = r;
+  const fl = (r.folders || []).slice().sort((a, b) => b.b - a.b);
+  cleanIds = fl.map(f => f.id);
+  $('#cleanFold').innerHTML = fl.length ? fl.map(f => `<div class="fold ${f.n ? '' : 'none'}" data-id="${esc(f.id)}"><div class="l"><div class="n">${esc(f.name)}</div><div class="p">${f.n ? f.n + (f.n === 1 ? ' Datei' : ' Dateien') + ' · ' + fmtB(f.b) : 'nichts im Zeitraum'}</div></div><label class="sw"><input type="checkbox" ${!cleanSel || cleanSel.has(f.id) ? 'checked' : ''}><span></span></label></div>`).join('') : '<div class="empty">Noch keine gesicherten Dateien auf diesem Handy.</div>';
   $('#cleanStat').innerHTML = `<div>${r.count}<small>${r.count === 1 ? 'Datei' : 'Dateien'} gesichert</small></div><div>${fmtB(r.bytes)}<small>wären frei</small></div>`;
   $('#cleanBtn').disabled = !r.count;
 };
 $('#cleanAge').addEventListener('click', e => {
   const b = e.target.closest('[data-d]'); if (!b) return;
-  cleanDays = +b.dataset.d; $('#cleanMsg').textContent = ''; cleanPrep();
+  cleanMode = b.dataset.d; $('#cleanMsg').textContent = ''; cleanPrep();
 });
+['cFrom', 'cTo'].forEach(id => $('#' + id).addEventListener('change', () => { $('#cleanMsg').textContent = ''; cleanPrep(); }));
+$('#cleanFold').addEventListener('change', e => {
+  const row = e.target.closest('.fold'); if (!row) return;
+  if (!cleanSel) cleanSel = new Set(cleanIds);
+  e.target.checked ? cleanSel.add(row.dataset.id) : cleanSel.delete(row.dataset.id);
+  if (cleanSel.size === cleanIds.length) cleanSel = null;
+  $('#cleanMsg').textContent = ''; cleanPrep();
+});
+$('#cleanAll').addEventListener('click', () => { cleanSel = cleanSel ? null : new Set(); $('#cleanMsg').textContent = ''; cleanPrep(); });
 $('#cleanBtn').addEventListener('click', () => {
   if (!cleanInfo || !cleanInfo.count) return;
-  ask('Platz freigeben?', `Bis zu 300 Dateien (von ${cleanInfo.count}) werden zuerst auf dem Server geprüft. Nur was dort vollständig liegt, wird zum Löschen vorgeschlagen. Danach fragt Android dich noch einmal, bevor etwas vom Handy verschwindet.`, 'Prüfen und weiter', () => {
+  ask('Platz freigeben?', `Auswahl: ${cleanSummary()}. Bis zu 300 Dateien (von ${cleanInfo.count}) werden zuerst auf dem Server geprüft. Nur was dort vollständig liegt, wird zum Löschen vorgeschlagen. Danach fragt Android dich noch einmal, bevor etwas vom Handy verschwindet.`, 'Prüfen und weiter', () => {
     $('#cleanMsg').className = 'testmsg'; $('#cleanMsg').textContent = 'Prüfe auf dem Server …';
     $('#cleanBtn').disabled = true;
-    N.cleanRun(cleanDays);
+    N.cleanRun(JSON.stringify(cleanFilter()));
   });
 });
 window.onCleanVerified = r => {
@@ -331,6 +362,7 @@ const INTRO = [
   {art: 'feedback', t: 'Feedback & Updates', p: 'Unten in der Leiste: Feedback mit Vorauswahl und Einstellungen. Neue Versionen findet SicherWerk bei jedem Öffnen selbst.'}
 ];
 const NEWS = [
+  {v: '1.6', art: 'clean', t: 'Aufräumen nach Maß', p: 'Im Aufräumen wählst du jetzt den Zeitraum frei (von – bis Aufnahmedatum) und bestimmst, aus welchen Ordnern Platz freigegeben wird. Jeder Ordner zeigt, wie viele Dateien und wie viel Platz im Zeitraum drinstecken.'},
   {v: '1.5', art: 'wifi', t: 'Lämpchen mit echter Abfrage', p: 'Server, WLAN, Automatik und Laden werden jetzt wirklich abgefragt. Was verfügbar ist, leuchtet dezent grün und flackert leicht; was fehlt, bleibt dunkel.'},
   {v: '1.4', art: 'wifi', t: 'Zäher bei WLAN-Aussetzern', p: 'Wenn das WLAN bei ausgeschaltetem Bildschirm kurz weg ist, wartet SicherWerk bis zu drei Minuten und macht dann weiter, statt abzubrechen. Wird ein Lauf vom System beendet, steht der Grund im Protokoll.'},
   {v: '1.3', art: 'bolt', t: 'Statussymbol beim Sichern', p: 'Sobald SicherWerk im Hintergrund Dateien überträgt, erscheint oben in der Statusleiste ein Symbol mit Fortschritt („Sichere 12 von 41 · 37 %“) und einem Knopf zum Anhalten. Zu Hause schaut die Automatik jetzt jede Stunde nach, ob etwas offen ist.'},

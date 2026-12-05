@@ -335,18 +335,25 @@ final class Engine {
         List<Item> items = new ArrayList<>();
         Map<String, String[]> done;
         long bytes;
+        /** Ordner mit gesicherten Dateien: id → {Anzahl im Zeitraum, Bytes im Zeitraum} */
+        Map<String, long[]> fold = new java.util.LinkedHashMap<>();
+        Map<String, String> foldName = new java.util.HashMap<>();
     }
 
-    /** Auf dem Gerät noch vorhandene Dateien, die laut Protokoll gesichert sind und älter als days Tage (0 = alle). */
-    static Clean cleanable(Context c, int days) {
+    /** Auf dem Gerät noch vorhandene, laut Protokoll gesicherte Dateien, aufgenommen von from bis to (ms), nur aus buckets (null = alle Ordner). */
+    static Clean cleanable(Context c, long from, long to, Set<String> buckets) {
         Store st = Store.get(c);
         Clean r = new Clean();
         r.done = st.doneMap();
-        long cutoff = days <= 0 ? Long.MAX_VALUE : System.currentTimeMillis() - days * 86400000L;
         for (Item it : scanAll(c)) {
             String[] d = r.done.get(it.key);
             if (d == null) continue;
-            if (it.taken > cutoff) continue;
+            long[] f = r.fold.get(it.bucketId);
+            if (f == null) { f = new long[2]; r.fold.put(it.bucketId, f); }
+            r.foldName.put(it.bucketId, it.bucket == null || it.bucket.isEmpty() ? "Ohne Ordner" : it.bucket);
+            if (it.taken > to || it.taken < from) continue;
+            f[0]++; f[1] += it.size;
+            if (buckets != null && !buckets.contains(it.bucketId)) continue;
             r.items.add(it);
             r.bytes += it.size;
         }

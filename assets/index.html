@@ -68,8 +68,15 @@
   <section id="v-clean" class="view">
     <div class="page-t">Aufräumen</div>
     <div class="note">Hier gibst du Platz auf dem Handy frei. SicherWerk löscht nie von selbst: Erst prüft es auf dem Server, dass jede Datei wirklich liegt und gleich groß ist, dann fragt Android dich noch einmal.</div>
-    <div class="fb-l">Nur gesicherte Dateien, die älter sind als</div>
+    <div class="fb-l">Zeitraum (nur gesicherte Dateien)</div>
     <div class="chips" id="cleanAge"></div>
+    <div class="cust" id="cleanCustom" hidden>
+      <div class="fld"><label for="cFrom">Von (Aufnahmedatum)</label><input id="cFrom" type="date"></div>
+      <div class="fld"><label for="cTo">Bis (Aufnahmedatum)</label><input id="cTo" type="date"></div>
+      <small class="muted">Leer lassen = ohne Grenze.</small>
+    </div>
+    <div class="fb-l fb-row">Ordner <button class="linkbtn inl" id="cleanAll">Alle / keine</button></div>
+    <div id="cleanFold"></div>
     <div class="bigstat" id="cleanStat"></div>
     <button class="btn solid wide" id="cleanBtn" disabled>Platz freigeben</button>
     <div class="testmsg" id="cleanMsg"></div>

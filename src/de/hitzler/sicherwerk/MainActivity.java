@@ -384,20 +384,35 @@ public class MainActivity extends Activity {
         }
 
         // ---------- Platz freigeben
-        @JavascriptInterface public void cleanPrep(int days) {
+        /** Filter: {"from":ms,"to":ms,"folders":[ids]|null} */
+        private Engine.Clean cleanFor(String json) throws Exception {
+            JSONObject o = new JSONObject(json);
+            java.util.Set<String> b = null;
+            if (!o.isNull("folders")) {
+                b = new java.util.HashSet<>();
+                org.json.JSONArray a = o.getJSONArray("folders");
+                for (int i = 0; i < a.length(); i++) b.add(a.getString(i));
+            }
+            return Engine.cleanable(MainActivity.this, o.optLong("from", 0), o.optLong("to", Long.MAX_VALUE), b);
+        }
+
+        @JavascriptInterface public void cleanPrep(String json) {
             new Thread(() -> {
                 try {
-                    Engine.Clean c = Engine.cleanable(MainActivity.this, days);
-                    js("window.onCleanPrep&&onCleanPrep(" + new JSONObject().put("count", c.items.size()).put("bytes", c.bytes) + ")");
+                    Engine.Clean c = cleanFor(json);
+                    org.json.JSONArray fa = new org.json.JSONArray();
+                    for (Map.Entry<String, long[]> e : c.fold.entrySet())
+                        fa.put(new JSONObject().put("id", e.getKey()).put("name", c.foldName.get(e.getKey())).put("n", e.getValue()[0]).put("b", e.getValue()[1]));
+                    js("window.onCleanPrep&&onCleanPrep(" + new JSONObject().put("count", c.items.size()).put("bytes", c.bytes).put("folders", fa) + ")");
                 } catch (Exception ignored) { }
             }, "sw-clean").start();
         }
 
         /** Prüft auf dem Server und fragt dann Android um Erlaubnis zum Löschen (nie ohne Bestätigung). */
-        @JavascriptInterface public void cleanRun(int days) {
+        @JavascriptInterface public void cleanRun(String json) {
             new Thread(() -> {
                 try {
-                    Engine.Clean c = Engine.cleanable(MainActivity.this, days);
+                    Engine.Clean c = cleanFor(json);
                     int[] skipped = new int[1];
                     List<Engine.Item> ok = Engine.verify(MainActivity.this, c, 300, skipped);
                     if (ok.isEmpty()) {
