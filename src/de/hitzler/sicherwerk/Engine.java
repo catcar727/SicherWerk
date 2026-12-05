@@ -268,7 +268,15 @@ final class Engine {
                 tickNow();
                 try {
                     cal.setTimeInMillis(it.taken);
-                    String dir = (base.isEmpty() ? "" : base + "/") + cal.get(Calendar.YEAR) + "/" + String.format("%02d", cal.get(Calendar.MONTH) + 1);
+                    String sub;
+                    if (st.tree()) {   // Ordner wie auf dem Handy (z. B. DCIM/Camera)
+                        StringBuilder sb = new StringBuilder();
+                        String rp = it.path == null ? "" : it.path;
+                        for (String seg : rp.split("/")) if (!seg.trim().isEmpty()) sb.append(sb.length() > 0 ? "/" : "").append(clean(seg));
+                        if (sb.length() == 0) sb.append(clean(it.bucket == null || it.bucket.isEmpty() ? "Ohne Ordner" : it.bucket));
+                        sub = sb.toString();
+                    } else sub = cal.get(Calendar.YEAR) + "/" + String.format("%02d", cal.get(Calendar.MONTH) + 1);
+                    String dir = (base.isEmpty() ? "" : base + "/") + sub;
                     String name = clean(it.name);
                     String remote = dir + "/" + name;
                     smb.mkdirs(dir);

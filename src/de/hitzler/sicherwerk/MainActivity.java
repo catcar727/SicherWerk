@@ -196,7 +196,7 @@ public class MainActivity extends Activity {
             try {
                 JSONObject o = new JSONObject();
                 o.put("host", s.host()).put("share", s.share()).put("base", s.base()).put("user", s.user()).put("pass", s.pass());
-                o.put("auto", s.auto()).put("charge", s.charge()).put("initial", s.initial()).put("icon", s.statusIcon());
+                o.put("auto", s.auto()).put("charge", s.charge()).put("initial", s.initial()).put("icon", s.statusIcon()).put("tree", s.tree());
                 o.put("configured", s.configured());
                 return o.toString();
             } catch (Exception e) { return "{}"; }
@@ -218,6 +218,7 @@ public class MainActivity extends Activity {
                 Store.get(MainActivity.this).saveConfig(o.optString("host"), o.optString("share"), o.optString("base"),
                         o.optString("user"), o.optString("pass"), o.optBoolean("auto", true), o.optBoolean("charge", true), o.optBoolean("initial", true));
                 Store.get(MainActivity.this).setStatusIcon(o.optBoolean("icon", true));
+                Store.get(MainActivity.this).setTree(o.optBoolean("tree", true));
                 new Thread(() -> Sched.reschedule(getApplicationContext())).start();
             } catch (Exception ignored) { }
         }

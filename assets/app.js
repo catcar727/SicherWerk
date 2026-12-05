@@ -39,7 +39,7 @@ const TIPS = [
   'Ich sichere nur im Heim-WLAN – unterwegs bleibt dein Datenvolumen unberührt.',
   'Aufgeräumt wird nie von selbst. Erst prüfe ich auf dem Server, dann fragst du Android.',
   'Mit „Nur beim Laden“ bleibt der Akku unbelastet.',
-  'Jeder Monat bekommt seinen eigenen Ordner auf dem Server.',
+  'Die Ordner heißen auf dem Server wie auf deinem Handy.',
   'Screenshots musst du nicht sichern – schalte den Ordner einfach ab.',
   'Dein Server, deine Fotos. Keine Cloud dazwischen.',
   'Ist eine Datei schon auf dem Server, überspringe ich sie.'
@@ -321,7 +321,7 @@ function renderSettings() {
   h += '<div class="sec-t">Server</div>';
   h += fld('host', 'Adresse', cfg.host, '192.168.1.20 oder openmediavault.local', 'text', 'Die IP-Adresse oder der Name deines Servers im Heimnetz.');
   h += fld('share', 'Freigabe (SMB)', cfg.share, 'Fotos', 'text', 'Name der Samba-Freigabe. In OpenMediaVault: Dienste → SMB/CIFS → Freigaben.');
-  h += fld('base', 'Ordner in der Freigabe', cfg.base, 'Fotos/Mein Handy', 'text', 'Hier landen die Dateien, sortiert nach Jahr und Monat.');
+  h += fld('base', 'Ordner in der Freigabe', cfg.base, 'Fotos/Mein Handy', 'text', 'Hier landen die Dateien – mit den gleichen Ordnern wie auf dem Handy.');
   h += fld('user', 'Benutzername', cfg.user, 'chris', 'text');
   h += fld('pass', 'Passwort', cfg.pass, '', 'password', 'Bleibt nur auf diesem Handy gespeichert.');
   h += row('Verbindung testen', 'Prüft Anmeldung, Freigabe und Zielordner', '<button class="btn" data-act="test">Testen</button>');
@@ -329,6 +329,7 @@ function renderSettings() {
   h += '<div class="sec-t">Automatik</div>';
   h += row('Automatisch sichern', 'Wenn neue Fotos oder Videos entstehen, und zusätzlich alle paar Stunden', sw('auto', cfg.auto));
   h += row('Nur beim Laden', 'Schont den Akku. „Jetzt sichern“ geht immer', sw('charge', cfg.charge));
+  h += row('Ordner wie auf dem Handy', cfg.tree !== false ? 'Auf dem Server entstehen dieselben Ordner wie auf dem Handy (z. B. DCIM/Camera). Gilt für neu gesicherte Dateien' : 'Dateien landen nach Jahr und Monat sortiert (z. B. 2026/12)', sw('tree', cfg.tree !== false));
   h += row('Statussymbol beim Sichern', 'Zeigt oben in der Statusleiste ein Symbol mit Fortschritt, solange gesichert wird – auch bei der Automatik', sw('icon', cfg.icon !== false));
   h += row('Vorhandene Fotos auch sichern', cfg.initial ? 'Alles, was schon auf dem Handy ist, wird mitgenommen' : 'Es werden nur Fotos gesichert, die ab jetzt entstehen', sw('initial', cfg.initial));
   h += row('Nur im WLAN', 'Immer an: Mobilfunk wird nie benutzt. Gesichert wird nur, wenn dein Server erreichbar ist', '<span class="muted" style="font-size:13px">✓</span>');
@@ -415,13 +416,14 @@ const INTRO = [
   {art: 'server', t: 'Dein Server, deine Daten', p: 'SicherWerk spricht SMB, das Dateifreigabe-Protokoll jedes NAS und von OpenMediaVault, Samba oder Windows. Du trägst Adresse, Freigabe und Zugang einmal ein – fertig.'},
   {art: 'wifi', t: 'Nur im Heim-WLAN', p: 'Gesichert wird nur, wenn dein Server erreichbar ist. Mobilfunk bleibt unberührt, unterwegs passiert nichts.'},
   {art: 'bolt', t: 'Automatisch beim Laden', p: 'Neue Fotos wandern von selbst auf den Server, sobald das Handy am Ladekabel hängt. So bleibt der Akku unbelastet. Die Bedingung kannst du abschalten.'},
-  {art: 'go', t: 'Jetzt sichern', p: 'Du willst nicht warten? Ein Tipp startet die Sicherung sofort, mit Fortschritt und Benachrichtigung. Jede Datei landet in Jahr/Monat auf dem Server.'},
+  {art: 'go', t: 'Jetzt sichern', p: 'Du willst nicht warten? Ein Tipp startet die Sicherung sofort, mit Fortschritt und Benachrichtigung. Jede Datei landet im gleichen Ordner wie auf dem Handy.'},
   {art: 'folder', t: 'Ordner wählen', p: 'Kamera, WhatsApp, Screenshots: Du bestimmst, aus welchen Ordnern gesichert wird. Neue Ordner werden automatisch mitgenommen.'},
   {art: 'clean', t: 'Später Platz freigeben', p: 'SicherWerk löscht nie von selbst. Unter „Aufräumen“ prüft es erst auf dem Server, dass jede Datei vollständig liegt – und Android fragt dich dann noch einmal.'},
   {art: 'boxi', t: 'Das ist Boxi', p: 'Boxi zeigt dir, wie es um deine Sicherung steht: fröhlich, wenn alles gesichert ist, verschlafen, solange noch nichts eingerichtet ist. Tipp ihn an für einen Hinweis.'},
   {art: 'feedback', t: 'Feedback & Updates', p: 'Unten in der Leiste: Feedback mit Vorauswahl und Einstellungen. Neue Versionen findet SicherWerk bei jedem Öffnen selbst.'}
 ];
 const NEWS = [
+  {v: '1.15', art: 'folder', t: 'Ordner wie auf dem Handy', p: 'Auf dem Server legt SicherWerk jetzt dieselben Ordner an wie auf deinem Handy: DCIM/Camera, Pictures/Screenshots, Movies … Wer lieber nach Jahr und Monat sortiert, schaltet das in den Einstellungen um. Schon gesicherte Dateien bleiben, wo sie sind.'},
   {v: '1.14', art: 'clean', t: 'Alles aufsteigend', p: 'Die Ordner im Aufräumen sind jetzt alphabetisch von A bis Z sortiert – auch die Unterordner.'},
   {v: '1.13', art: 'clean', t: 'Ordner zum Aufklappen', p: 'Im Aufräumen zeigen sich die Ordner jetzt als Baum: DCIM, Pictures oder Movies lassen sich mit dem Pfeil öffnen, darunter wählst du jeden Unterordner einzeln aus. Der Schalter und „Nie aufräumen“ am oberen Ordner gelten für alles darunter.'},
   {v: '1.12', art: 'clean', t: 'Aufräumen mit Farbe', p: '„Alle / keine“ leuchtet rot, „Nie aufräumen“ und geschützte Ordner grün, der Knopf „Platz freigeben“ trägt einen roten Schein. So erkennst du auf einen Blick, was Platz freigibt und was geschützt bleibt.'},

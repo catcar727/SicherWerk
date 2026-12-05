@@ -48,6 +48,8 @@ final class Store extends SQLiteOpenHelper {
         String d = "Fotos/" + (Build.MODEL == null ? "Handy" : Build.MODEL).replaceAll("[^A-Za-z0-9 _-]", "").trim();
         return sp.getString("base", d);
     }
+    boolean tree() { return sp.getBoolean("tree", true); }
+    void setTree(boolean b) { sp.edit().putBoolean("tree", b).apply(); }
     boolean auto() { return sp.getBoolean("auto", true); }
     boolean charge() { return sp.getBoolean("charge", true); }
     long alive() { return sp.getLong("alive", 0); }
