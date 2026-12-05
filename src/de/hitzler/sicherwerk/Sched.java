@@ -8,13 +8,14 @@ import android.provider.MediaStore;
 
 /** Plant die automatische Sicherung: bei neuen Fotos und zusätzlich alle paar Stunden. */
 final class Sched {
-    static final int ID_CONTENT = 1, ID_PERIODIC = 2, ID_LATER = 3;
+    static final int ID_CONTENT = 1, ID_PERIODIC = 4, ID_LATER = 3, ID_OLD_PERIODIC = 2;
 
     static void schedule(Context c) {
         JobScheduler js = c.getSystemService(JobScheduler.class);
         if (js == null) return;
         Store st = Store.get(c);
-        if (!st.auto() || !st.configured()) { js.cancel(ID_CONTENT); js.cancel(ID_PERIODIC); js.cancel(ID_LATER); return; }
+        if (!st.auto() || !st.configured()) { js.cancel(ID_CONTENT); js.cancel(ID_PERIODIC); js.cancel(ID_OLD_PERIODIC); js.cancel(ID_LATER); return; }
+        js.cancel(ID_OLD_PERIODIC);
         ComponentName cn = new ComponentName(c, BackupJob.class);
 
         JobInfo.Builder a = new JobInfo.Builder(ID_CONTENT, cn)
@@ -27,7 +28,7 @@ final class Sched {
         js.schedule(a.build());
 
         JobInfo.Builder p = new JobInfo.Builder(ID_PERIODIC, cn)
-                .setPeriodic(4L * 60 * 60 * 1000)
+                .setPeriodic(60L * 60 * 1000, 20L * 60 * 1000)
                 .setPersisted(true)
                 .setRequiredNetworkType(JobInfo.NETWORK_TYPE_UNMETERED)
                 .setRequiresCharging(st.charge());

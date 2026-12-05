@@ -28,7 +28,7 @@ const fmtT = ms => {
 const J = (s, d) => { try { return JSON.parse(s); } catch (e) { return d; } };
 
 /* ---------- Zustand ---------- */
-let cfg = {host: '', share: '', base: '', user: '', pass: '', auto: true, charge: true, initial: true, configured: false};
+let cfg = {host: '', share: '', base: '', user: '', pass: '', auto: true, charge: true, initial: true, icon: true, configured: false};
 let st = {}, scanRes = null, view = 'home';
 function loadCfg() { if (N) cfg = Object.assign(cfg, J(N.cfg(), {})); }
 function loadStatus() { st = N ? J(N.status(), {}) : {}; }
@@ -235,6 +235,7 @@ function renderSettings() {
   h += '<div class="sec-t">Automatik</div>';
   h += row('Automatisch sichern', 'Wenn neue Fotos oder Videos entstehen, und zusätzlich alle paar Stunden', sw('auto', cfg.auto));
   h += row('Nur beim Laden', 'Schont den Akku. „Jetzt sichern“ geht immer', sw('charge', cfg.charge));
+  h += row('Statussymbol beim Sichern', 'Zeigt oben in der Statusleiste ein Symbol mit Fortschritt, solange gesichert wird – auch bei der Automatik', sw('icon', cfg.icon !== false));
   h += row('Vorhandene Fotos auch sichern', cfg.initial ? 'Alles, was schon auf dem Handy ist, wird mitgenommen' : 'Es werden nur Fotos gesichert, die ab jetzt entstehen', sw('initial', cfg.initial));
   h += row('Nur im WLAN', 'Immer an: Mobilfunk wird nie benutzt. Gesichert wird nur, wenn dein Server erreichbar ist', '<span class="muted" style="font-size:13px">✓</span>');
   h += '<div class="sec-t">Berechtigungen</div>';
@@ -326,6 +327,7 @@ const INTRO = [
   {art: 'feedback', t: 'Feedback & Updates', p: 'Unten in der Leiste: Feedback mit Vorauswahl und Einstellungen. Neue Versionen findet SicherWerk bei jedem Öffnen selbst.'}
 ];
 const NEWS = [
+  {v: '1.3', art: 'bolt', t: 'Statussymbol beim Sichern', p: 'Sobald SicherWerk im Hintergrund Dateien überträgt, erscheint oben in der Statusleiste ein Symbol mit Fortschritt („Sichere 12 von 41 · 37 %“) und einem Knopf zum Anhalten. Zu Hause schaut die Automatik jetzt jede Stunde nach, ob etwas offen ist.'},
   {v: '1.2', art: 'go', t: 'Details je Datei', p: 'Neben der Gesamtanzeige siehst du jetzt bei jeder Datei, wie weit sie ist: in Prozent, mit Größe. Dazu die zuletzt erledigten, die nächsten und eventuelle Fehler. Antippen: „Details ansehen“ unter dem Fortschritt.'},
   {v: '1.1', art: 'bolt', t: 'Sichern bei ausgeschaltetem Bildschirm', p: 'Während einer Sicherung hält SicherWerk Prozessor und WLAN wach, damit sie auch im Standby durchläuft. Unter Einstellungen → Berechtigungen kannst du zusätzlich die Akku-Optimierung für die App abschalten.'},
   {v: '1.0', art: 'tray', t: 'SicherWerk ist da', p: 'Fotos und Videos per SMB auf deinen eigenen Server sichern: automatisch, nur im Heim-WLAN und nur beim Laden – oder per Knopf. Platz freigeben erst nach Prüfung auf dem Server.'}

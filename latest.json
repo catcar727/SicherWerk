@@ -1,3 +1,3 @@
-{"app":"SicherWerk","package":"de.hitzler.sicherwerk","version":"1.2","versionCode":3,
- "url":"https://raw.githubusercontent.com/catcar727/SicherWerk/main/apk/sicherwerk-1.2-release.apk",
- "size":111611,"sha256":"39c38891f58b90cb8ec87654cf5c983019d1152323be592cc7478639e0d09dff","date":"2026-12-05","notes":"Detailanzeige: Prozent je Datei, dazu erledigte, wartende und fehlerhafte Dateien."}
+{"app":"SicherWerk","package":"de.hitzler.sicherwerk","version":"1.3","versionCode":4,
+ "url":"https://raw.githubusercontent.com/catcar727/SicherWerk/main/apk/sicherwerk-1.3-release.apk",
+ "size":111611,"sha256":"1c370d41545e7e6e44ee77933d734f0ca252c01d6552cd70faa6ebbd0179fb25","date":"2026-12-05","notes":"Statussymbol mit Fortschritt auch bei der automatischen Sicherung; Automatik prüft zu Hause stündlich."}
