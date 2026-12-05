@@ -32,7 +32,7 @@ let cfg = {host: '', share: '', base: '', user: '', pass: '', auto: true, charge
 let st = {}, scanRes = null, view = 'home';
 function loadCfg() { if (N) cfg = Object.assign(cfg, J(N.cfg(), {})); }
 function loadStatus() { st = N ? J(N.status(), {}) : {}; }
-function saveCfg() { if (N) { N.setCfg(JSON.stringify(cfg)); cfg.configured = !!(cfg.host.trim() && cfg.share.trim()); } }
+function saveCfg() { srv = null; srvAt = 0; if (N) { N.setCfg(JSON.stringify(cfg)); cfg.configured = !!(cfg.host.trim() && cfg.share.trim()); } }
 
 /* ---------- Boxi ---------- */
 const TIPS = [
@@ -83,17 +83,21 @@ function renderHome() {
   const b = $('#goBtn');
   b.textContent = run ? 'Anhalten' : 'Jetzt sichern';
   b.classList.toggle('solid', !run);
+  if (cfg.configured && N && Date.now() - srvAt > 15000) { srvAt = Date.now(); N.checkServer(); }
   const chips = [];
-  chips.push([cfg.configured, 'Server' + (cfg.configured ? '' : ' fehlt')]);
+  chips.push([cfg.configured && srv === true, !cfg.configured ? 'Server fehlt' : srv === null ? 'Server wird geprüft …' : srv ? 'Server erreichbar' : 'Server nicht erreichbar']);
   chips.push([!!st.wifi, st.wifi ? 'WLAN' : 'Kein WLAN']);
   chips.push([cfg.auto, 'Automatik ' + (cfg.auto ? 'an' : 'aus')]);
   if (cfg.auto && cfg.charge) chips.push([!!st.charging, st.charging ? 'Lädt' : 'Lädt nicht']);
-  $('#cond').innerHTML = chips.map(c => `<span class="chip ${c[0] ? 'ok' : ''}">${c[1]}</span>`).join('');
+  const ch = chips.map(c => `<span class="chip ${c[0] ? 'ok' : ''}">${c[1]}</span>`).join('');
+  if ($('#cond').dataset.h !== ch) { $('#cond').dataset.h = ch; $('#cond').innerHTML = ch; }
   let li = st.lastMsg ? esc(st.lastMsg) : 'Noch keine Sicherung gelaufen.';
   if (st.lastOk) li = 'Letzte erfolgreiche Sicherung: ' + fmtT(st.lastOk) + '<br>' + (st.lastMsg && st.lastMsg !== 'Alles gesichert' ? esc(st.lastMsg) : '');
   $('#lastInfo').innerHTML = li;
 }
-let wasRunning = false;
+let wasRunning = false, srv = null, srvAt = 0;
+window.onServer = ok => { srv = !!ok; if (view === 'home') renderHome(); };
+setInterval(() => { if (view === 'home' && !document.hidden) renderHome(); }, 15000);
 window.onProgress = () => {
   if (!N) return;
   if (detailOpen()) renderDetails();
@@ -327,6 +331,7 @@ const INTRO = [
   {art: 'feedback', t: 'Feedback & Updates', p: 'Unten in der Leiste: Feedback mit Vorauswahl und Einstellungen. Neue Versionen findet SicherWerk bei jedem Öffnen selbst.'}
 ];
 const NEWS = [
+  {v: '1.5', art: 'wifi', t: 'Lämpchen mit echter Abfrage', p: 'Server, WLAN, Automatik und Laden werden jetzt wirklich abgefragt. Was verfügbar ist, leuchtet dezent grün und flackert leicht; was fehlt, bleibt dunkel.'},
   {v: '1.4', art: 'wifi', t: 'Zäher bei WLAN-Aussetzern', p: 'Wenn das WLAN bei ausgeschaltetem Bildschirm kurz weg ist, wartet SicherWerk bis zu drei Minuten und macht dann weiter, statt abzubrechen. Wird ein Lauf vom System beendet, steht der Grund im Protokoll.'},
   {v: '1.3', art: 'bolt', t: 'Statussymbol beim Sichern', p: 'Sobald SicherWerk im Hintergrund Dateien überträgt, erscheint oben in der Statusleiste ein Symbol mit Fortschritt („Sichere 12 von 41 · 37 %“) und einem Knopf zum Anhalten. Zu Hause schaut die Automatik jetzt jede Stunde nach, ob etwas offen ist.'},
   {v: '1.2', art: 'go', t: 'Details je Datei', p: 'Neben der Gesamtanzeige siehst du jetzt bei jeder Datei, wie weit sie ist: in Prozent, mit Größe. Dazu die zuletzt erledigten, die nächsten und eventuelle Fehler. Antippen: „Details ansehen“ unter dem Fortschritt.'},
@@ -492,7 +497,7 @@ window.onBack = () => {
   return false;
 };
 window.onResume = () => {
-  sessionSkip = '';
+  sessionSkip = ''; srvAt = 0;
   loadCfg(); loadStatus(); wasRunning = !!st.running;
   if (view === 'home') { renderHome(); N && N.scan(); }
   if (view === 'set') renderSettings();

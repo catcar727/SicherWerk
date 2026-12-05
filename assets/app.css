@@ -214,8 +214,13 @@ input,textarea{user-select:text}
 .prog .cnt{font-size:13px;color:var(--tx2);margin-top:6px;font-variant-numeric:tabular-nums}
 .cond{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
 .cond .chip{font-size:12px;padding:5px 12px;color:var(--mu)}
+.cond .chip:before{content:"";display:inline-block;width:5px;height:5px;border-radius:50%;background:var(--line2);margin-right:7px;vertical-align:middle}
 .cond .chip.ok{color:var(--tx);border-color:var(--tx2)}
-.cond .chip.ok:before{content:"";display:inline-block;width:5px;height:5px;border-radius:50%;background:var(--warm);margin-right:7px;vertical-align:middle}
+.cond .chip.ok:before{background:var(--ok);box-shadow:0 0 5px var(--ok);animation:flick 3.4s infinite}
+.cond .chip.ok:nth-child(2):before{animation-duration:4.3s;animation-delay:-1.1s}
+.cond .chip.ok:nth-child(3):before{animation-duration:2.9s;animation-delay:-2s}
+.cond .chip.ok:nth-child(4):before{animation-duration:3.8s;animation-delay:-.4s}
+@keyframes flick{0%,100%{opacity:1}7%{opacity:.5}11%{opacity:1}44%{opacity:.85}49%{opacity:.35}53%{opacity:1}78%{opacity:.7}82%{opacity:1}}
 .fold{display:flex;align-items:center;gap:14px;padding:13px 0;border-top:1px solid var(--line)}
 .fold:first-child{border-top:0}
 .fold .l{flex:1;min-width:0}

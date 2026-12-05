@@ -202,6 +202,16 @@ public class MainActivity extends Activity {
             } catch (Exception e) { return "{}"; }
         }
 
+        /** Erreichbarkeit des Servers prüfen (im Hintergrund); Antwort via onServer(bool). */
+        @JavascriptInterface public void checkServer() {
+            new Thread(() -> {
+                Store s = Store.get(MainActivity.this);
+                boolean ok = false;
+                try { ok = s.configured() && Engine.wifiOk(MainActivity.this) && Engine.reachable(s.host(), 2500); } catch (Exception ignored) { }
+                js("window.onServer&&onServer(" + ok + ")");
+            }, "sw-ping").start();
+        }
+
         @JavascriptInterface public void setCfg(String json) {
             try {
                 JSONObject o = new JSONObject(json);

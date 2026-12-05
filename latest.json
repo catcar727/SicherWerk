@@ -1,3 +1,3 @@
-{"app":"SicherWerk","package":"de.hitzler.sicherwerk","version":"1.4","versionCode":5,
- "url":"https://raw.githubusercontent.com/catcar727/SicherWerk/main/apk/sicherwerk-1.4-release.apk",
- "size":111611,"sha256":"c221a2b1271e73199f1d908b29c5761e2754f6eaa0c99a4a82f137ab23b0ac3c","date":"2026-12-05","notes":"Wartet bei WLAN-Aussetzern bis zu drei Minuten und macht weiter; Protokoll nennt den Grund, wenn das System einen Lauf beendet."}
+{"app":"SicherWerk","package":"de.hitzler.sicherwerk","version":"1.5","versionCode":6,
+ "url":"https://raw.githubusercontent.com/catcar727/SicherWerk/main/apk/sicherwerk-1.5-release.apk",
+ "size":111611,"sha256":"ac759746670d84b2379c89c4e2a234a18b81e9e027fbb6eaf3ef74949f097284","date":"2026-12-05","notes":"Status-Lämpchen fragen Server, WLAN, Automatik und Laden wirklich ab: verfügbar = dezent grün flackernd."}
