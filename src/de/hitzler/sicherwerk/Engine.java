@@ -52,6 +52,11 @@ final class Engine {
     }
 
     // ------------------------------------------------------------------ Bedingungen
+    /** Android 17+: Zugriff aufs Heimnetz braucht eine eigene Erlaubnis (ACCESS_LOCAL_NETWORK). */
+    static boolean lanOk(Context c) {
+        return android.os.Build.VERSION.SDK_INT < 37 || c.checkSelfPermission("android.permission.ACCESS_LOCAL_NETWORK") == android.content.pm.PackageManager.PERMISSION_GRANTED;
+    }
+
     static boolean wifiOk(Context c) {
         try {
             ConnectivityManager cm = c.getSystemService(ConnectivityManager.class);
@@ -216,6 +221,7 @@ final class Engine {
             if (!st.configured()) { res.msg = "Server noch nicht eingerichtet"; return res; }
             if (!hasMediaAccess(ctx)) { res.msg = "Zugriff auf Fotos fehlt"; return res; }
             if (!wifiOk(ctx)) { res.msg = "Nicht im WLAN"; return res; }
+            if (!lanOk(ctx)) { res.msg = "Zugriff aufs Heimnetz fehlt – bitte in SicherWerk unter Einstellungen → Berechtigungen erlauben"; return res; }
             if (!manual && st.charge() && !charging(ctx)) { res.msg = "Wartet aufs Laden"; return res; }
             if (!reachable(st.host(), 3000)) { res.msg = manual ? "Server nicht erreichbar – bist du im Heim-WLAN?" : "Server nicht erreichbar"; return res; }
 

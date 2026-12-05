@@ -66,6 +66,7 @@ $('#boxi').addEventListener('click', () => {
 function renderHome() {
   loadStatus();
   renderHero();
+  if (N && !lanAsked && LS.get('permAsked', false)) { lanAsked = true; try { if (J(N.perms(), {}).lan === false) N.askAll(); } catch (e) {} }
   const run = !!st.running;
   const pend = scanRes ? scanRes.pending : null;
   $('#bigstat').innerHTML = `<div>${st.doneTotal || 0}<small>gesichert</small></div><div>${pend == null ? '…' : pend}<small>offen</small></div>` +
@@ -95,7 +96,7 @@ function renderHome() {
   if (st.lastOk) li = 'Letzte erfolgreiche Sicherung: ' + fmtT(st.lastOk) + '<br>' + (st.lastMsg && st.lastMsg !== 'Alles gesichert' ? esc(st.lastMsg) : '');
   $('#lastInfo').innerHTML = li;
 }
-let wasRunning = false, srv = null, srvAt = 0;
+let wasRunning = false, srv = null, srvAt = 0, lanAsked = false;
 window.onServer = ok => { srv = !!ok; if (view === 'home') renderHome(); };
 setInterval(() => { if (view === 'home' && !document.hidden) renderHome(); }, 15000);
 window.onProgress = () => {
@@ -275,6 +276,7 @@ function renderSettings() {
   h += row('Nur im WLAN', 'Immer an: Mobilfunk wird nie benutzt. Gesichert wird nur, wenn dein Server erreichbar ist', '<span class="muted" style="font-size:13px">✓</span>');
   h += '<div class="sec-t">Berechtigungen</div>';
   h += permRow('Fotos und Videos', 'Zum Lesen und Sichern', p.media, 'perm');
+  if (p.lan !== undefined) h += permRow('Geräte im lokalen Netzwerk', 'Ohne diese Erlaubnis sperrt Android (ab Version 17) den Zugriff auf deinen Server zu Hause', p.lan, 'perm');
   h += permRow('Benachrichtigungen', 'Fortschritt während der Sicherung', p.notif, 'perm');
   h += permRow('Auch bei ausgeschaltetem Bildschirm', 'Nimmt SicherWerk aus der Akku-Optimierung, damit die Sicherung im Hintergrund nicht gebremst wird', p.battery, 'battery');
   h += permRow('Über anderen Apps einblenden', 'Optional: öffnet SicherWerk nach einem Update von selbst', p.overlay, 'overlay');
@@ -362,6 +364,7 @@ const INTRO = [
   {art: 'feedback', t: 'Feedback & Updates', p: 'Unten in der Leiste: Feedback mit Vorauswahl und Einstellungen. Neue Versionen findet SicherWerk bei jedem Öffnen selbst.'}
 ];
 const NEWS = [
+  {v: '1.7', art: 'wifi', t: 'Zugriff aufs Heimnetz', p: 'Android 17 sperrt Apps standardmäßig vom Heimnetz aus. SicherWerk fragt jetzt nach der Erlaubnis „Geräte im lokalen Netzwerk“. Danach erreicht auch ein Handy mit Android 17 deinen Server.'},
   {v: '1.6', art: 'clean', t: 'Aufräumen nach Maß', p: 'Im Aufräumen wählst du jetzt den Zeitraum frei (von – bis Aufnahmedatum) und bestimmst, aus welchen Ordnern Platz freigegeben wird. Jeder Ordner zeigt, wie viele Dateien und wie viel Platz im Zeitraum drinstecken.'},
   {v: '1.5', art: 'wifi', t: 'Lämpchen mit echter Abfrage', p: 'Server, WLAN, Automatik und Laden werden jetzt wirklich abgefragt. Was verfügbar ist, leuchtet dezent grün und flackert leicht; was fehlt, bleibt dunkel.'},
   {v: '1.4', art: 'wifi', t: 'Zäher bei WLAN-Aussetzern', p: 'Wenn das WLAN bei ausgeschaltetem Bildschirm kurz weg ist, wartet SicherWerk bis zu drei Minuten und macht dann weiter, statt abzubrechen. Wird ein Lauf vom System beendet, steht der Grund im Protokoll.'},
@@ -412,9 +415,10 @@ function askPermsOnce() {
   if (!N || LS.get('permAsked', false)) return;
   LS.set('permAsked', true);
   const p = J(N.perms(), {});
-  if (p.media && p.notif) return;
-  openSheet('Berechtigungen', '<p>Damit SicherWerk arbeiten kann, braucht es zwei Erlaubnisse. Android fragt gleich danach:</p>' +
+  if (p.media && p.notif && p.lan !== false) return;
+  openSheet('Berechtigungen', '<p>Damit SicherWerk arbeiten kann, braucht es ein paar Erlaubnisse. Android fragt gleich danach:</p>' +
     '<div class="perm"><div><b>Fotos und Videos</b><small>Zum Lesen und Sichern auf deinen Server. Dazu gehört der Aufnahmeort, damit Originale unverändert ankommen.</small></div></div>' +
+    '<div class="perm"><div><b>Geräte im lokalen Netzwerk</b><small>Damit SicherWerk deinen Server zu Hause erreicht (Android ab Version 17).</small></div></div>' +
     '<div class="perm"><div><b>Benachrichtigungen</b><small>Zeigt den Fortschritt, solange gesichert wird.</small></div></div>' +
     '<p class="muted" style="font-size:12.5px">Alles Weitere (Neustart nach Updates, Apps installieren) findest du später in den Einstellungen.</p>' +
     '<button class="btn solid wide" id="permGo">Weiter</button>');

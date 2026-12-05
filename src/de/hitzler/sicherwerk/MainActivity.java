@@ -207,7 +207,7 @@ public class MainActivity extends Activity {
             new Thread(() -> {
                 Store s = Store.get(MainActivity.this);
                 boolean ok = false;
-                try { ok = s.configured() && Engine.wifiOk(MainActivity.this) && Engine.reachable(s.host(), 2500); } catch (Exception ignored) { }
+                try { ok = s.configured() && Engine.wifiOk(MainActivity.this) && Engine.lanOk(MainActivity.this) && Engine.reachable(s.host(), 2500); } catch (Exception ignored) { }
                 js("window.onServer&&onServer(" + ok + ")");
             }, "sw-ping").start();
         }
@@ -230,6 +230,7 @@ public class MainActivity extends Activity {
                     String host = o.optString("host").trim(), share = o.optString("share").trim().replace("\\", "").replace("/", "");
                     if (host.isEmpty() || share.isEmpty()) { js("window.onTest&&onTest(false," + q("Bitte Server und Freigabe eintragen") + ")"); return; }
                     if (!Engine.wifiOk(MainActivity.this)) { js("window.onTest&&onTest(false," + q("Du bist nicht im WLAN") + ")"); return; }
+                    if (!Engine.lanOk(MainActivity.this)) { js("window.onTest&&onTest(false," + q("Android blockiert den Zugriff aufs Heimnetz. Erlaube „Geräte im lokalen Netzwerk“ (Einstellungen → Berechtigungen) und teste dann noch einmal.") + ")"); h.post(() -> requestPermissions(new String[]{"android.permission.ACCESS_LOCAL_NETWORK"}, REQ_PERM)); return; }
                     if (!Engine.reachable(host, 4000)) { js("window.onTest&&onTest(false," + q("Server „" + host + "“ antwortet nicht auf Port 445. Läuft der Samba-Dienst? Stimmt die Adresse?") + ")"); return; }
                     try (Smb2 smb = new Smb2(host, share, o.optString("user"), o.optString("pass"), "")) {
                         smb.connect(6000);
@@ -252,6 +253,7 @@ public class MainActivity extends Activity {
                 o.put("media", Engine.hasMediaAccess(MainActivity.this));
                 o.put("notif", Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED);
                 o.put("overlay", Settings.canDrawOverlays(MainActivity.this));
+                o.put("lan", Engine.lanOk(MainActivity.this));
                 o.put("battery", getSystemService(android.os.PowerManager.class).isIgnoringBatteryOptimizations(getPackageName()));
                 o.put("install", getPackageManager().canRequestPackageInstalls());
                 return o.toString();
@@ -268,6 +270,7 @@ public class MainActivity extends Activity {
                 l.add(Manifest.permission.READ_EXTERNAL_STORAGE);
             }
             if (Build.VERSION.SDK_INT >= 29) l.add(Manifest.permission.ACCESS_MEDIA_LOCATION);
+            if (!Engine.lanOk(MainActivity.this)) l.add("android.permission.ACCESS_LOCAL_NETWORK");
             final String[] arr = l.toArray(new String[0]);
             h.post(() -> requestPermissions(arr, REQ_PERM));
         }
