@@ -33,6 +33,11 @@ final class Engine {
     static volatile int total, done, failed;
     static volatile long bytes, curSize, curDone;
     static volatile String cur = "", phase = "";
+    /** Zeilen für die Detailanzeige: 0 wartet, 1 läuft, 2 gesichert, 3 schon vorhanden, 4 Fehler */
+    static volatile String[] rowName = new String[0];
+    static volatile long[] rowSize = new long[0];
+    static volatile byte[] rowSt = new byte[0];
+    static volatile int curIdx = -1;
     static volatile Runnable listener;
 
     static final class Item {
@@ -181,6 +186,8 @@ final class Engine {
 
             List<Item> todo = pending(ctx);
             total = todo.size();
+            { String[] rn = new String[total]; long[] rs = new long[total]; for (int q = 0; q < total; q++) { rn[q] = todo.get(q).name; rs[q] = todo.get(q).size; }
+              rowSt = new byte[total]; rowName = rn; rowSize = rs; curIdx = -1; }
             if (todo.isEmpty()) { res.ok = true; res.msg = "Alles gesichert"; st.setLast(System.currentTimeMillis(), res.msg); return res; }
 
             phase = "verbinde";
@@ -196,10 +203,12 @@ final class Engine {
             int consecutiveFail = 0;
             String lastErr = "";
             Calendar cal = Calendar.getInstance();
+            int idx = -1;
             for (Item it : todo) {
                 if (cancel) { res.msg = "Angehalten"; res.more = true; break; }
                 if (budgetMs > 0 && System.currentTimeMillis() - t0 > budgetMs) { res.more = true; res.msg = "Teilweise gesichert"; break; }
                 cur = it.name; curSize = it.size; curDone = 0;
+                idx++; curIdx = idx; if (idx < rowSt.length) rowSt[idx] = 1;
                 tickNow();
                 try {
                     cal.setTimeInMillis(it.taken);
@@ -214,12 +223,12 @@ final class Engine {
                     } else if (exist >= 0) {
                         if (exist == it.size && !st.remoteUsedByOther(remote, it.key)) {   // schon da (z. B. früherer Lauf)
                             st.mark(it.key, remote, exist, 1);
-                            done++; tick();
+                            rowSt[idx] = 3; done++; tick();
                             continue;
                         }
                         remote = dir + "/" + withSuffix(name, it.id);
                         long e2 = smb.fileSize(remote);
-                        if (e2 >= 0 && e2 == it.size) { st.mark(it.key, remote, e2, 1); done++; tick(); continue; }
+                        if (e2 >= 0 && e2 == it.size) { st.mark(it.key, remote, e2, 1); rowSt[idx] = 3; done++; tick(); continue; }
                     }
                     st.mark(it.key, remote, 0, 0);
                     Uri src = it.uri;
@@ -234,16 +243,19 @@ final class Engine {
                     }
                     st.mark(it.key, remote, written, 1);
                     bytes += written;
+                    rowSt[idx] = 2;
                     done++;
                     consecutiveFail = 0;
                     tick();
                 } catch (Smb2.SmbException e) {
                     if (cancel) { res.msg = "Angehalten"; res.more = true; break; }
+                    rowSt[idx] = 4;
                     failed++; consecutiveFail++; lastErr = e.getMessage();
                     st.log("Fehler bei " + it.name + ": " + e.getMessage());
                     if (consecutiveFail >= 3) { res.msg = "Abgebrochen: " + lastErr; res.more = true; break; }
                 } catch (IOException e) {
                     if (cancel) { res.msg = "Angehalten"; res.more = true; break; }
+                    rowSt[idx] = 4;
                     failed++; consecutiveFail++; lastErr = String.valueOf(e.getMessage());
                     st.log("Fehler bei " + it.name + ": " + lastErr);
                     // Verbindung evtl. weg: einmal neu aufbauen
@@ -272,6 +284,8 @@ final class Engine {
             try { if (wl != null && wl.isHeld()) wl.release(); } catch (Exception ignored) { }
             phase = "";
             cur = "";
+            try { byte[] r0 = rowSt; for (int q = 0; q < r0.length; q++) if (r0[q] == 1) r0[q] = 0; } catch (Exception ignored) { }
+            curIdx = -1;
             if (!res.msg.isEmpty()) st.setLast(0, res.msg);
             running.set(false);
             tickNow();

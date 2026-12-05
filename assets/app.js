@@ -75,8 +75,11 @@ function renderHome() {
     const pc = st.total ? Math.round(100 * (st.done + (st.curSize ? Math.min(1, st.curDone / st.curSize) : 0)) / st.total) : 0;
     $('#progFill').style.width = Math.min(100, pc) + '%';
     $('#progCnt').textContent = st.phase === 'sichere' ? `${st.done} von ${st.total} · ${fmtB(st.bytes)} übertragen` : (st.phase || '');
-    $('#progCur').textContent = st.cur || '';
+    const fpc = st.curSize ? Math.min(100, Math.floor(100 * st.curDone / st.curSize)) : 0;
+    $('#progCur').textContent = st.cur ? st.cur + ' · ' + fpc + ' %' : '';
   }
+  $('#detBtn').hidden = !(st.rows > 0);
+  $('#detBtn').textContent = run ? 'Details ansehen ›' : 'Details zur letzten Sicherung ›';
   const b = $('#goBtn');
   b.textContent = run ? 'Anhalten' : 'Jetzt sichern';
   b.classList.toggle('solid', !run);
@@ -93,6 +96,7 @@ function renderHome() {
 let wasRunning = false;
 window.onProgress = () => {
   if (!N) return;
+  if (detailOpen()) renderDetails();
   const r = !!J(N.status(), {}).running;
   if (view === 'home') renderHome();
   if (wasRunning && !r) { N.scan(); if (view === 'clean') cleanPrep(); }
@@ -109,6 +113,33 @@ $('#goBtn').addEventListener('click', () => {
   const r = N.startBackup();
   if (r !== 'ok' && r !== 'läuft') toast(r);
   else setTimeout(() => { wasRunning = true; renderHome(); }, 400);
+});
+
+/* ---------- Details je Datei ---------- */
+const detailOpen = () => !$('#sheet').hidden && $('#sheetTitle').textContent === 'Details';
+function dRow(n, size, pc, cls, meta) {
+  return `<div class="drow ${cls || ''}"><div class="n">${esc(n)}</div><div class="pc">${pc} %</div>` +
+    (meta ? `<div class="m">${meta}</div>` : '') + `<div class="b"><i style="width:${pc}%"></i></div></div>`;
+}
+function renderDetails() {
+  const d = N ? J(N.details(), {}) : {};
+  let h = '';
+  if (!d.total) { h = '<div class="empty">Noch nichts gesichert in dieser Sitzung.</div>'; }
+  else {
+    h += `<div class="dsum"><span>${d.nDone + d.nSkip} von ${d.total} fertig</span><span>${d.nQueue} warten</span>${d.nFail ? `<span style="color:var(--red)">${d.nFail} Fehler</span>` : ''}</div>`;
+    if (d.cur) {
+      const pc = d.cur.size ? Math.min(100, Math.floor(100 * d.cur.done / d.cur.size)) : 0;
+      h += '<div class="dsec">Gerade</div>' + dRow(d.cur.name, d.cur.size, pc, 'act', fmtB(d.cur.done) + ' von ' + fmtB(d.cur.size));
+    }
+    if (d.fail && d.fail.length) h += '<div class="dsec">Fehler</div>' + d.fail.map(f => dRow(f.name, f.size, 0, 'bad', fmtB(f.size) + ' · wird beim nächsten Lauf erneut versucht')).join('');
+    if (d.queue && d.queue.length) h += '<div class="dsec">Als Nächstes</div>' + d.queue.map(f => dRow(f.name, f.size, 0, '', fmtB(f.size))).join('') + (d.nQueue > d.queue.length ? `<div class="dmore">… und ${d.nQueue - d.queue.length} weitere</div>` : '');
+    if (d.done && d.done.length) h += '<div class="dsec">Erledigt</div>' + d.done.map(f => dRow(f.name, f.size, 100, 'ok', fmtB(f.size) + (f.skip ? ' · lag schon auf dem Server' : ''))).join('') + ((d.nDone + d.nSkip) > d.done.length ? `<div class="dmore">… und ${d.nDone + d.nSkip - d.done.length} weitere</div>` : '');
+  }
+  const b = $('#sheetBody');
+  if (b.dataset.h !== h) { b.dataset.h = h; b.innerHTML = h; }
+}
+$('#detBtn').addEventListener('click', () => {
+  $('#sheetTitle').textContent = 'Details'; $('#sheetBody').dataset.h = ''; $('#sheet').hidden = false; renderDetails();
 });
 
 /* ---------- Ordner ---------- */
@@ -295,6 +326,7 @@ const INTRO = [
   {art: 'feedback', t: 'Feedback & Updates', p: 'Unten in der Leiste: Feedback mit Vorauswahl und Einstellungen. Neue Versionen findet SicherWerk bei jedem Öffnen selbst.'}
 ];
 const NEWS = [
+  {v: '1.2', art: 'go', t: 'Details je Datei', p: 'Neben der Gesamtanzeige siehst du jetzt bei jeder Datei, wie weit sie ist: in Prozent, mit Größe. Dazu die zuletzt erledigten, die nächsten und eventuelle Fehler. Antippen: „Details ansehen“ unter dem Fortschritt.'},
   {v: '1.1', art: 'bolt', t: 'Sichern bei ausgeschaltetem Bildschirm', p: 'Während einer Sicherung hält SicherWerk Prozessor und WLAN wach, damit sie auch im Standby durchläuft. Unter Einstellungen → Berechtigungen kannst du zusätzlich die Akku-Optimierung für die App abschalten.'},
   {v: '1.0', art: 'tray', t: 'SicherWerk ist da', p: 'Fotos und Videos per SMB auf deinen eigenen Server sichern: automatisch, nur im Heim-WLAN und nur beim Laden – oder per Knopf. Platz freigeben erst nach Prüfung auf dem Server.'}
 ];

@@ -282,6 +282,28 @@ public class MainActivity extends Activity {
         }
 
         // ---------- Sicherung
+        /** Detailanzeige: aktuelle Datei mit Prozent, zuletzt erledigte, nächste wartende, Fehler. */
+        @JavascriptInterface public String details() {
+            try {
+                final byte[] st = Engine.rowSt; final String[] nm = Engine.rowName; final long[] sz = Engine.rowSize;
+                final int n = Math.min(st.length, Math.min(nm.length, sz.length));
+                JSONObject o = new JSONObject();
+                o.put("running", Engine.running.get()).put("total", n);
+                int nd = 0, nq = 0, nf = 0, ns = 0; int active = -1;
+                for (int i = 0; i < n; i++) { byte b = st[i]; if (b == 2) nd++; else if (b == 3) ns++; else if (b == 4) nf++; else if (b == 1) active = i; else nq++; }
+                o.put("nDone", nd).put("nSkip", ns).put("nFail", nf).put("nQueue", nq);
+                if (active >= 0) o.put("cur", new JSONObject().put("name", nm[active]).put("size", sz[active]).put("done", Engine.curDone));
+                org.json.JSONArray done = new org.json.JSONArray();
+                for (int i = n - 1; i >= 0 && done.length() < 40; i--) if (st[i] == 2 || st[i] == 3) done.put(new JSONObject().put("name", nm[i]).put("size", sz[i]).put("skip", st[i] == 3));
+                org.json.JSONArray fail = new org.json.JSONArray();
+                for (int i = 0; i < n && fail.length() < 40; i++) if (st[i] == 4) fail.put(new JSONObject().put("name", nm[i]).put("size", sz[i]));
+                org.json.JSONArray que = new org.json.JSONArray();
+                for (int i = 0; i < n && que.length() < 40; i++) if (st[i] == 0) que.put(new JSONObject().put("name", nm[i]).put("size", sz[i]));
+                o.put("done", done).put("fail", fail).put("queue", que);
+                return o.toString();
+            } catch (Exception e) { return "{}"; }
+        }
+
         @JavascriptInterface public String status() {
             Store s = Store.get(MainActivity.this);
             try {
@@ -293,6 +315,7 @@ public class MainActivity extends Activity {
                 o.put("lastOk", s.lastOk()).put("lastMsg", s.lastMsg());
                 o.put("wifi", Engine.wifiOk(MainActivity.this)).put("charging", Engine.charging(MainActivity.this));
                 o.put("doneTotal", s.doneCount());
+                o.put("rows", Engine.rowSt.length);
                 return o.toString();
             } catch (Exception e) { return "{}"; }
         }
