@@ -214,7 +214,7 @@ function buildTree(fl) {
   return root;
 }
 function nodeRows(nd, depth) {
-  return Object.values(nd.kids).sort((x, y) => ((x.nev === x.ids.length) - (y.nev === y.ids.length)) || (y.b - x.b) || x.name.localeCompare(y.name)).map(c => {
+  return Object.values(nd.kids).sort((x, y) => x.name.localeCompare(y.name, 'de', {numeric: true, sensitivity: 'base'})).map(c => {
     const kids = Object.keys(c.kids).length, open = cleanOpen.has(c.key), all = c.nev === c.ids.length;
     const sel = c.ids.filter(i => !cleanInfo.folders.find(f => f.id === i).never);
     const on = sel.filter(i => !cleanSel || cleanSel.has(i)).length;
@@ -422,6 +422,7 @@ const INTRO = [
   {art: 'feedback', t: 'Feedback & Updates', p: 'Unten in der Leiste: Feedback mit Vorauswahl und Einstellungen. Neue Versionen findet SicherWerk bei jedem Öffnen selbst.'}
 ];
 const NEWS = [
+  {v: '1.14', art: 'clean', t: 'Alles aufsteigend', p: 'Die Ordner im Aufräumen sind jetzt alphabetisch von A bis Z sortiert – auch die Unterordner.'},
   {v: '1.13', art: 'clean', t: 'Ordner zum Aufklappen', p: 'Im Aufräumen zeigen sich die Ordner jetzt als Baum: DCIM, Pictures oder Movies lassen sich mit dem Pfeil öffnen, darunter wählst du jeden Unterordner einzeln aus. Der Schalter und „Nie aufräumen“ am oberen Ordner gelten für alles darunter.'},
   {v: '1.12', art: 'clean', t: 'Aufräumen mit Farbe', p: '„Alle / keine“ leuchtet rot, „Nie aufräumen“ und geschützte Ordner grün, der Knopf „Platz freigeben“ trägt einen roten Schein. So erkennst du auf einen Blick, was Platz freigibt und was geschützt bleibt.'},
   {v: '1.10', art: 'bolt', t: 'Fortschritt in der Benachrichtigung', p: 'Die Benachrichtigung zählt jetzt zuverlässig mit – auch wenn die App geschlossen oder der Bildschirm aus ist: „Sichere 1187 von 5993 · 41 % · 8,4 MB/s“.'},
