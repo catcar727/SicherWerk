@@ -1,3 +1,3 @@
-{"app":"SicherWerk","package":"de.hitzler.sicherwerk","version":"1.9","versionCode":10,
- "url":"https://raw.githubusercontent.com/catcar727/SicherWerk/main/apk/sicherwerk-1.9-release.apk",
- "size":115707,"sha256":"a3de9099ef3cf007d171de75e2af03e8c32860c5464d2d19cac250a8ba69a55a","date":"2026-12-05","notes":"Übertragungsgeschwindigkeit und Restzeit; Protokoll mit Start und Ende jedes Laufs; automatische Läufe halten an, wenn das Ladegerät getrennt wird."}
+{"app":"SicherWerk","package":"de.hitzler.sicherwerk","version":"1.10","versionCode":11,
+ "url":"https://raw.githubusercontent.com/catcar727/SicherWerk/main/apk/sicherwerk-1.10-release.apk",
+ "size":115707,"sha256":"fdf723c939c54022137a0f8342ca833035e3f9825c3c1afc0ebc07ed3770b96b","date":"2026-12-05","notes":"Benachrichtigung zählt zuverlässig mit (Fortschritt, Prozent, Geschwindigkeit), auch wenn die App geschlossen ist."}

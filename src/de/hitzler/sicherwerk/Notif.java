@@ -12,7 +12,7 @@ final class Notif {
     static final int ID = 7;
 
     /** Zeigt das Symbol, solange Engine wirklich Dateien überträgt; beendet sich, wenn stop[0] true wird. */
-    static Thread watch(Context ctx, boolean[] stop) {
+    static Thread watch(Context ctx, boolean[] stop, boolean fg) {
         final Context c = ctx.getApplicationContext();
         Thread t = new Thread(() -> {
             NotificationManager nm = c.getSystemService(NotificationManager.class);
@@ -27,7 +27,10 @@ final class Notif {
                         String txt = "Sichere " + Math.min(Engine.done + 1, Engine.total) + " von " + Engine.total + " · " + pc + " %" + (Engine.speedBps > 0 ? " · " + mb(Engine.speedBps) : "");
                         nm.notify(ID, build(c, txt, Engine.total, Engine.done));
                         shown = true;
-                    } else if (shown) { nm.cancel(ID); shown = false; }
+                    } else if (fg && Engine.running.get()) {
+                        nm.notify(ID, build(c, "Sicherung: " + (Engine.phase.isEmpty() ? "startet …" : Engine.phase), 0, 0));
+                        shown = true;
+                    } else if (shown && !fg) { nm.cancel(ID); shown = false; }
                     Thread.sleep(1500);
                 }
             } catch (Exception ignored) { }
@@ -50,7 +53,7 @@ final class Notif {
                 .setOngoing(true).setOnlyAlertOnce(true)
                 .setContentIntent(open)
                 .addAction(new Notification.Action.Builder(null, "Anhalten", stop).build())
-                .setProgress(total, Math.min(done, total), false)
+                .setProgress(total, Math.min(done, total), total <= 0)
                 .build();
     }
 }

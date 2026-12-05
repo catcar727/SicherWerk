@@ -34,30 +34,23 @@ public class BackupService extends Service {
         PowerManager pm = getSystemService(PowerManager.class);
         wl = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "sicherwerk:backup");
         wl.acquire(60 * 60 * 1000L);
-        final Runnable prev = Engine.listener;
         new Thread(() -> {
-            Runnable l = () -> {
-                if (prev != null) prev.run();
-                long now = System.currentTimeMillis();
-                if (now - lastNote > 1200) {
-                    lastNote = now;
-                    nm.notify(7, note(Engine.phase.equals("sichere") ? "Sichere " + (Engine.done + 1) + " von " + Engine.total : "Sicherung: " + Engine.phase,
-                            Engine.total, Engine.done));
-                }
-            };
-            Engine.listener = l;
+            // Die Benachrichtigung wird von einem eigenen Wächter aktualisiert – unabhängig davon, ob die App offen ist
+            final boolean[] stopNote = {false};
+            Thread watcher = Notif.watch(getApplicationContext(), stopNote, true);
             Engine.Result r = Engine.run(getApplicationContext(), true, 0);
-            Engine.listener = prev;
+            stopNote[0] = true;
+            try { watcher.interrupt(); watcher.join(1500); } catch (Exception ignored) { }
             stopForeground(STOP_FOREGROUND_REMOVE);
             Notification fin = new Notification.Builder(this, "backup")
                     .setSmallIcon(R.drawable.ic_stat)
                     .setContentTitle("SicherWerk")
-                    .setContentText(r.msg)
+                    .setContentText(r.msg.isEmpty() ? "Fertig · " + Engine.done + " von " + Engine.total + " Dateien gesichert" : r.msg)
                     .setContentIntent(open())
                     .setAutoCancel(true).build();
             nm.notify(8, fin);
             if (wl != null && wl.isHeld()) wl.release();
-            if (prev != null) prev.run();
+            Runnable ui = Engine.listener; if (ui != null) ui.run();
             stopSelf();
         }, "sw-manual").start();
         return START_NOT_STICKY;

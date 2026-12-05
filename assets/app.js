@@ -385,6 +385,7 @@ const INTRO = [
   {art: 'feedback', t: 'Feedback & Updates', p: 'Unten in der Leiste: Feedback mit Vorauswahl und Einstellungen. Neue Versionen findet SicherWerk bei jedem Öffnen selbst.'}
 ];
 const NEWS = [
+  {v: '1.10', art: 'bolt', t: 'Fortschritt in der Benachrichtigung', p: 'Die Benachrichtigung zählt jetzt zuverlässig mit – auch wenn die App geschlossen oder der Bildschirm aus ist: „Sichere 1187 von 5993 · 41 % · 8,4 MB/s“.'},
   {v: '1.9', art: 'bolt', t: 'Übertragungsgeschwindigkeit', p: 'Während der Sicherung siehst du jetzt die Geschwindigkeit (z. B. 8,4 MB/s) und die geschätzte Restzeit – auf der Startseite, in den Details und im Statussymbol. Das Protokoll hält fest, wann und warum eine Sicherung gestartet und beendet wurde.'},
   {v: '1.8', art: 'clean', t: 'Ordner schützen', p: 'Im Aufräumen siehst du jetzt alle Ordner deines Handys. Mit „Nie aufräumen“ schützt du einzelne Ordner dauerhaft – aus ihnen wird nie etwas gelöscht, egal was du sonst auswählst.'},
   {v: '1.7', art: 'wifi', t: 'Zugriff aufs Heimnetz', p: 'Android 17 sperrt Apps standardmäßig vom Heimnetz aus. SicherWerk fragt jetzt nach der Erlaubnis „Geräte im lokalen Netzwerk“. Danach erreicht auch ein Handy mit Android 17 deinen Server.'},

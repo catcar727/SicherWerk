@@ -14,7 +14,7 @@ public class BackupJob extends JobService {
             final boolean[] stopNote = {false};
             try {
                 Engine.checkKilled(getApplicationContext());
-                if (Store.get(getApplicationContext()).statusIcon()) Notif.watch(getApplicationContext(), stopNote);
+                if (Store.get(getApplicationContext()).statusIcon()) Notif.watch(getApplicationContext(), stopNote, false);
                 if (!Engine.running.get()) r = Engine.run(getApplicationContext(), false, 8 * 60 * 1000L);
             } catch (Exception ignored) { }
             stopNote[0] = true;
