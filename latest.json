@@ -1,1 +1,3 @@
-{"app":"SicherWerk","package":"de.hitzler.sicherwerk","version":"1.0","versionCode":1,"url":"https://raw.githubusercontent.com/catcar727/SicherWerk/main/apk/sicherwerk-1.0-release.apk","size":107515,"sha256":"b5d9507268f508c0126290062aae866aed16c579f48e6882b5071cb28cd02a4e","date":"2026-12-04","notes":"Erste Version: Fotos und Videos per SMB auf den eigenen Server sichern, automatisch (nur Heim-WLAN, nur beim Laden) oder per Knopf. Platz freigeben erst nach Prüfung auf dem Server."}
+{"app":"SicherWerk","package":"de.hitzler.sicherwerk","version":"1.1","versionCode":2,
+ "url":"https://raw.githubusercontent.com/catcar727/SicherWerk/main/apk/sicherwerk-1.1-release.apk",
+ "size":107515,"sha256":"497685392e79c2df9ed88a5e3c302be49277f0d1bedf33f726f974ae7537109b","date":"2026-12-05","notes":"Sichern auch bei ausgeschaltetem Bildschirm: CPU und WLAN bleiben während der Sicherung wach; Akku-Optimierung abschaltbar."}

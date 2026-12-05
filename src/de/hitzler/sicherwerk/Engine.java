@@ -9,7 +9,9 @@ import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.net.Uri;
+import android.net.wifi.WifiManager;
 import android.os.BatteryManager;
+import android.os.PowerManager;
 import android.provider.MediaStore;
 
 import java.io.IOException;
@@ -157,7 +159,20 @@ final class Engine {
         tickNow();
         long t0 = System.currentTimeMillis();
         Smb2 smb = null;
+        PowerManager.WakeLock wl = null;
+        WifiManager.WifiLock wfl = null;
         try {
+            // Bildschirm aus: CPU und WLAN wachhalten, solange die Sicherung läuft
+            try {
+                PowerManager pm = (PowerManager) ctx.getSystemService(Context.POWER_SERVICE);
+                wl = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "sicherwerk:run");
+                wl.setReferenceCounted(false);
+                wl.acquire(70 * 60 * 1000L);
+                WifiManager wm = (WifiManager) ctx.getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+                wfl = wm.createWifiLock(android.os.Build.VERSION.SDK_INT >= 29 ? WifiManager.WIFI_MODE_FULL_LOW_LATENCY : WifiManager.WIFI_MODE_FULL_HIGH_PERF, "sicherwerk:wifi");
+                wfl.setReferenceCounted(false);
+                wfl.acquire();
+            } catch (Exception ignored) { }
             if (!st.configured()) { res.msg = "Server noch nicht eingerichtet"; return res; }
             if (!hasMediaAccess(ctx)) { res.msg = "Zugriff auf Fotos fehlt"; return res; }
             if (!wifiOk(ctx)) { res.msg = "Nicht im WLAN"; return res; }
@@ -253,6 +268,8 @@ final class Engine {
             st.log("Sicherung nicht möglich: " + e);
         } finally {
             if (smb != null) smb.close();
+            try { if (wfl != null && wfl.isHeld()) wfl.release(); } catch (Exception ignored) { }
+            try { if (wl != null && wl.isHeld()) wl.release(); } catch (Exception ignored) { }
             phase = "";
             cur = "";
             if (!res.msg.isEmpty()) st.setLast(0, res.msg);

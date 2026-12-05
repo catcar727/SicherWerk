@@ -209,6 +209,7 @@ function renderSettings() {
   h += '<div class="sec-t">Berechtigungen</div>';
   h += permRow('Fotos und Videos', 'Zum Lesen und Sichern', p.media, 'perm');
   h += permRow('Benachrichtigungen', 'Fortschritt während der Sicherung', p.notif, 'perm');
+  h += permRow('Auch bei ausgeschaltetem Bildschirm', 'Nimmt SicherWerk aus der Akku-Optimierung, damit die Sicherung im Hintergrund nicht gebremst wird', p.battery, 'battery');
   h += permRow('Über anderen Apps einblenden', 'Optional: öffnet SicherWerk nach einem Update von selbst', p.overlay, 'overlay');
   h += permRow('Apps installieren', 'Für Updates aus dem Repo', p.install, 'install');
   h += '<div class="sec-t">Sicherungsverlauf</div>';
@@ -243,6 +244,7 @@ $('#settings').addEventListener('click', e => {
       return N.test(JSON.stringify(cfg));
     }
     case 'perm': return N && N.askAll();
+    case 'battery': return N && N.allowBattery();
     case 'overlay': return N && N.allowOverlay();
     case 'install': return N && N.allowInstall();
     case 'log': return openLog();
@@ -293,6 +295,7 @@ const INTRO = [
   {art: 'feedback', t: 'Feedback & Updates', p: 'Unten in der Leiste: Feedback mit Vorauswahl und Einstellungen. Neue Versionen findet SicherWerk bei jedem Öffnen selbst.'}
 ];
 const NEWS = [
+  {v: '1.1', art: 'bolt', t: 'Sichern bei ausgeschaltetem Bildschirm', p: 'Während einer Sicherung hält SicherWerk Prozessor und WLAN wach, damit sie auch im Standby durchläuft. Unter Einstellungen → Berechtigungen kannst du zusätzlich die Akku-Optimierung für die App abschalten.'},
   {v: '1.0', art: 'tray', t: 'SicherWerk ist da', p: 'Fotos und Videos per SMB auf deinen eigenen Server sichern: automatisch, nur im Heim-WLAN und nur beim Laden – oder per Knopf. Platz freigeben erst nach Prüfung auf dem Server.'}
 ];
 const vNum = v => String(v || '0').split('.').reduce((a, x, i) => a + (+x || 0) / Math.pow(100, i), 0);

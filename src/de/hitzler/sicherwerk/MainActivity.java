@@ -241,6 +241,7 @@ public class MainActivity extends Activity {
                 o.put("media", Engine.hasMediaAccess(MainActivity.this));
                 o.put("notif", Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED);
                 o.put("overlay", Settings.canDrawOverlays(MainActivity.this));
+                o.put("battery", getSystemService(android.os.PowerManager.class).isIgnoringBatteryOptimizations(getPackageName()));
                 o.put("install", getPackageManager().canRequestPackageInstalls());
                 return o.toString();
             } catch (Exception e) { return "{}"; }
@@ -262,6 +263,11 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface public void openAppInfo() {
             try { startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))); } catch (Exception ignored) { }
+        }
+
+        @JavascriptInterface public void allowBattery() {
+            try { startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName()))); }
+            catch (Exception e) { try { startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)); } catch (Exception ignored) { } }
         }
 
         @JavascriptInterface public void allowOverlay() {
