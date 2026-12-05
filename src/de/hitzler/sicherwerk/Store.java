@@ -50,6 +50,8 @@ final class Store extends SQLiteOpenHelper {
     }
     boolean auto() { return sp.getBoolean("auto", true); }
     boolean charge() { return sp.getBoolean("charge", true); }
+    long alive() { return sp.getLong("alive", 0); }
+    void setAlive(long t) { sp.edit().putLong("alive", t).apply(); }
     boolean statusIcon() { return sp.getBoolean("icon", true); }
     void setStatusIcon(boolean b) { sp.edit().putBoolean("icon", b).apply(); }
     boolean initial() { return sp.getBoolean("initial", true); }

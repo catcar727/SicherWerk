@@ -13,6 +13,7 @@ public class BackupJob extends JobService {
             Engine.Result r = new Engine.Result();
             final boolean[] stopNote = {false};
             try {
+                Engine.checkKilled(getApplicationContext());
                 if (Store.get(getApplicationContext()).statusIcon()) Notif.watch(getApplicationContext(), stopNote);
                 if (!Engine.running.get()) r = Engine.run(getApplicationContext(), false, 8 * 60 * 1000L);
             } catch (Exception ignored) { }
@@ -27,6 +28,10 @@ public class BackupJob extends JobService {
 
     @Override
     public boolean onStopJob(JobParameters p) {
+        try {
+            int rs = android.os.Build.VERSION.SDK_INT >= 31 ? p.getStopReason() : -1;
+            if (Engine.running.get()) Store.get(getApplicationContext()).log("Hintergrund-Lauf vom System gestoppt (Grund " + rs + (rs == 4 ? ": Gerät im Energiesparmodus" : rs == 5 ? ": Zeitlimit erreicht" : rs == 1 ? ": Bedingung entfallen (WLAN oder Laden)" : rs == 3 ? ": Gerät im Energiesparmodus" : "") + ")");
+        } catch (Exception ignored) { }
         stopped = true;
         Engine.cancel = true;
         return false;

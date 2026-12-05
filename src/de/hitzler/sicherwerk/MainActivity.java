@@ -95,7 +95,7 @@ public class MainActivity extends Activity {
                     });
         }
         Engine.listener = () -> js("window.onProgress&&onProgress()");
-        new Thread(() -> Sched.schedule(getApplicationContext())).start();
+        new Thread(() -> { Engine.checkKilled(getApplicationContext()); Sched.schedule(getApplicationContext()); }).start();
     }
 
     @Override protected void onDestroy() {

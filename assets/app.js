@@ -327,6 +327,7 @@ const INTRO = [
   {art: 'feedback', t: 'Feedback & Updates', p: 'Unten in der Leiste: Feedback mit Vorauswahl und Einstellungen. Neue Versionen findet SicherWerk bei jedem Öffnen selbst.'}
 ];
 const NEWS = [
+  {v: '1.4', art: 'wifi', t: 'Zäher bei WLAN-Aussetzern', p: 'Wenn das WLAN bei ausgeschaltetem Bildschirm kurz weg ist, wartet SicherWerk bis zu drei Minuten und macht dann weiter, statt abzubrechen. Wird ein Lauf vom System beendet, steht der Grund im Protokoll.'},
   {v: '1.3', art: 'bolt', t: 'Statussymbol beim Sichern', p: 'Sobald SicherWerk im Hintergrund Dateien überträgt, erscheint oben in der Statusleiste ein Symbol mit Fortschritt („Sichere 12 von 41 · 37 %“) und einem Knopf zum Anhalten. Zu Hause schaut die Automatik jetzt jede Stunde nach, ob etwas offen ist.'},
   {v: '1.2', art: 'go', t: 'Details je Datei', p: 'Neben der Gesamtanzeige siehst du jetzt bei jeder Datei, wie weit sie ist: in Prozent, mit Größe. Dazu die zuletzt erledigten, die nächsten und eventuelle Fehler. Antippen: „Details ansehen“ unter dem Fortschritt.'},
   {v: '1.1', art: 'bolt', t: 'Sichern bei ausgeschaltetem Bildschirm', p: 'Während einer Sicherung hält SicherWerk Prozessor und WLAN wach, damit sie auch im Standby durchläuft. Unter Einstellungen → Berechtigungen kannst du zusätzlich die Akku-Optimierung für die App abschalten.'},

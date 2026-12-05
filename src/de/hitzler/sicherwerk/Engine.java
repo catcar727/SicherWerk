@@ -62,6 +62,34 @@ final class Engine {
         } catch (Exception e) { return false; }
     }
 
+    /** Wurde der letzte Lauf vom System abgewürgt (kein sauberes Ende)? Dann ins Protokoll schreiben. */
+    static void checkKilled(Context ctx) {
+        try {
+            Store st = Store.get(ctx);
+            long a = st.alive();
+            if (a > 0 && !running.get() && System.currentTimeMillis() - a > 20000) {
+                st.setAlive(0);
+                String m = "Letzte Sicherung wurde vom System beendet (um " + new java.text.SimpleDateFormat("HH:mm", java.util.Locale.GERMANY).format(new java.util.Date(a)) + "). Meist der Akku-Sparmodus: SicherWerk in den Einstellungen von der Akku-Optimierung ausnehmen.";
+                st.log(m); st.setLast(0, m);
+            }
+        } catch (Exception ignored) { }
+    }
+
+    /** Wartet, bis WLAN und Server wieder da sind (z. B. nach kurzem WLAN-Aussetzer). */
+    static boolean waitForServer(Context ctx, Store st, long maxMs) {
+        long t0 = System.currentTimeMillis();
+        String old = phase;
+        phase = "wartet auf WLAN";
+        tickNow();
+        try {
+            while (System.currentTimeMillis() - t0 < maxMs && !cancel) {
+                if (wifiOk(ctx) && reachable(st.host(), 3000)) return true;
+                try { Thread.sleep(5000); } catch (InterruptedException e) { break; }
+            }
+        } finally { phase = old; tickNow(); }
+        return false;
+    }
+
     static boolean charging(Context c) {
         Intent i = c.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
         if (i == null) return false;
@@ -135,8 +163,13 @@ final class Engine {
 
     // ------------------------------------------------------------------ Ablauf
     private static volatile long lastTick = 0;
+    static volatile Store aliveStore;
+    static volatile long lastAlive;
+
     private static void tick() {
         long now = System.currentTimeMillis();
+        Store as = aliveStore;
+        if (as != null && now - lastAlive > 5000) { lastAlive = now; try { as.setAlive(now); } catch (Exception ignored) { } }
         if (now - lastTick < 300) return;     // nicht bei jedem 64-KB-Block die Oberfläche anstoßen
         lastTick = now;
         Runnable r = listener;
@@ -160,6 +193,8 @@ final class Engine {
         Result res = new Result();
         if (!running.compareAndSet(false, true)) { res.msg = "Läuft schon"; return res; }
         Store st = Store.get(ctx);
+        checkKilled(ctx);
+        aliveStore = st; st.setAlive(System.currentTimeMillis());
         cancel = false; total = 0; done = 0; failed = 0; bytes = 0; cur = ""; curSize = 0; curDone = 0; phase = "prüfe";
         tickNow();
         long t0 = System.currentTimeMillis();
@@ -260,7 +295,8 @@ final class Engine {
                     st.log("Fehler bei " + it.name + ": " + lastErr);
                     // Verbindung evtl. weg: einmal neu aufbauen
                     try { smb.close(); } catch (Exception ignored) { }
-                    if (consecutiveFail >= 3 || !reachable(st.host(), 3000)) { res.msg = "Verbindung verloren"; res.more = true; break; }
+                    if (consecutiveFail >= 3) { res.msg = "Abgebrochen: " + lastErr; res.more = true; break; }
+                    if (!waitForServer(ctx, st, 180000)) { res.msg = cancel ? "Angehalten" : "Verbindung verloren"; st.log(cancel ? "Angehalten" : "WLAN oder Server drei Minuten lang nicht erreichbar – Sicherung beendet"); res.more = true; break; }
                     smb = new Smb2(st.host(), st.share(), st.user(), st.pass(), "");
                     smb.connect(6000);
                 }
@@ -287,6 +323,7 @@ final class Engine {
             try { byte[] r0 = rowSt; for (int q = 0; q < r0.length; q++) if (r0[q] == 1) r0[q] = 0; } catch (Exception ignored) { }
             curIdx = -1;
             if (!res.msg.isEmpty()) st.setLast(0, res.msg);
+            aliveStore = null; try { st.setAlive(0); } catch (Exception ignored) { }
             running.set(false);
             tickNow();
         }
