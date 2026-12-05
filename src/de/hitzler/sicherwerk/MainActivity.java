@@ -302,7 +302,7 @@ public class MainActivity extends Activity {
                 final byte[] st = Engine.rowSt; final String[] nm = Engine.rowName; final long[] sz = Engine.rowSize;
                 final int n = Math.min(st.length, Math.min(nm.length, sz.length));
                 JSONObject o = new JSONObject();
-                o.put("running", Engine.running.get()).put("total", n);
+                o.put("running", Engine.running.get()).put("total", n).put("speed", Engine.speedBps);
                 int nd = 0, nq = 0, nf = 0, ns = 0; int active = -1;
                 for (int i = 0; i < n; i++) { byte b = st[i]; if (b == 2) nd++; else if (b == 3) ns++; else if (b == 4) nf++; else if (b == 1) active = i; else nq++; }
                 o.put("nDone", nd).put("nSkip", ns).put("nFail", nf).put("nQueue", nq);
@@ -325,7 +325,7 @@ public class MainActivity extends Activity {
                 o.put("running", Engine.running.get());
                 o.put("total", Engine.total).put("done", Engine.done).put("failed", Engine.failed);
                 o.put("bytes", Engine.bytes).put("cur", Engine.cur).put("curSize", Engine.curSize).put("curDone", Engine.curDone);
-                o.put("phase", Engine.phase);
+                o.put("phase", Engine.phase).put("speed", Engine.speedBps).put("totalBytes", Engine.totalBytes);
                 o.put("lastOk", s.lastOk()).put("lastMsg", s.lastMsg());
                 o.put("wifi", Engine.wifiOk(MainActivity.this)).put("charging", Engine.charging(MainActivity.this));
                 o.put("doneTotal", s.doneCount());

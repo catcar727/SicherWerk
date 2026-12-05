@@ -32,6 +32,9 @@ final class Engine {
     static volatile boolean cancel = false;
     static volatile int total, done, failed;
     static volatile long bytes, curSize, curDone;
+    /** Übertragungsgeschwindigkeit (Bytes/s, geglättet) und Gesamtmenge dieses Laufs für die Restzeit */
+    static volatile long speedBps, totalBytes;
+    private static long spT, spB;
     static volatile String cur = "", phase = "";
     /** Zeilen für die Detailanzeige: 0 wartet, 1 läuft, 2 gesichert, 3 schon vorhanden, 4 Fehler */
     static volatile String[] rowName = new String[0];
@@ -177,6 +180,13 @@ final class Engine {
         if (as != null && now - lastAlive > 5000) { lastAlive = now; try { as.setAlive(now); } catch (Exception ignored) { } }
         if (now - lastTick < 300) return;     // nicht bei jedem 64-KB-Block die Oberfläche anstoßen
         lastTick = now;
+        long tb = bytes + curDone;
+        if (spT == 0 || tb < spB) { spT = now; spB = tb; }
+        else if (now - spT >= 1000) {
+            double inst = (tb - spB) * 1000.0 / (now - spT);
+            speedBps = speedBps == 0 ? (long) inst : (long) (speedBps * 0.6 + inst * 0.4);
+            spT = now; spB = tb;
+        }
         Runnable r = listener;
         if (r != null) try { r.run(); } catch (Exception ignored) { }
     }
@@ -200,7 +210,9 @@ final class Engine {
         Store st = Store.get(ctx);
         checkKilled(ctx);
         aliveStore = st; st.setAlive(System.currentTimeMillis());
-        cancel = false; total = 0; done = 0; failed = 0; bytes = 0; cur = ""; curSize = 0; curDone = 0; phase = "prüfe";
+        cancel = false; total = 0; done = 0; failed = 0; bytes = 0; cur = ""; curSize = 0; curDone = 0; phase = "prüfe"; speedBps = 0; totalBytes = 0; spT = 0; spB = 0;
+        boolean screenOn = true; try { screenOn = ((PowerManager) ctx.getSystemService(Context.POWER_SERVICE)).isInteractive(); } catch (Exception ignored) { }
+        st.log((manual ? "Start (Knopf)" : "Start (automatisch)") + " · Bildschirm " + (screenOn ? "an" : "aus") + " · " + (charging(ctx) ? "lädt" : "lädt nicht"));
         tickNow();
         long t0 = System.currentTimeMillis();
         Smb2 smb = null;
@@ -227,6 +239,7 @@ final class Engine {
 
             List<Item> todo = pending(ctx);
             total = todo.size();
+            { long tbs = 0; for (Item q : todo) tbs += q.size; totalBytes = tbs; }
             { String[] rn = new String[total]; long[] rs = new long[total]; for (int q = 0; q < total; q++) { rn[q] = todo.get(q).name; rs[q] = todo.get(q).size; }
               rowSt = new byte[total]; rowName = rn; rowSize = rs; curIdx = -1; }
             if (todo.isEmpty()) { res.ok = true; res.msg = "Alles gesichert"; st.setLast(System.currentTimeMillis(), res.msg); return res; }
@@ -247,6 +260,7 @@ final class Engine {
             int idx = -1;
             for (Item it : todo) {
                 if (cancel) { res.msg = "Angehalten"; res.more = true; break; }
+                if (!manual && st.charge() && !charging(ctx)) { res.msg = "Angehalten: Ladegerät getrennt"; res.more = true; break; }
                 if (budgetMs > 0 && System.currentTimeMillis() - t0 > budgetMs) { res.more = true; res.msg = "Teilweise gesichert"; break; }
                 cur = it.name; curSize = it.size; curDone = 0;
                 idx++; curIdx = idx; if (idx < rowSt.length) rowSt[idx] = 1;
@@ -264,12 +278,12 @@ final class Engine {
                     } else if (exist >= 0) {
                         if (exist == it.size && !st.remoteUsedByOther(remote, it.key)) {   // schon da (z. B. früherer Lauf)
                             st.mark(it.key, remote, exist, 1);
-                            rowSt[idx] = 3; done++; tick();
+                            rowSt[idx] = 3; totalBytes -= it.size; done++; tick();
                             continue;
                         }
                         remote = dir + "/" + withSuffix(name, it.id);
                         long e2 = smb.fileSize(remote);
-                        if (e2 >= 0 && e2 == it.size) { st.mark(it.key, remote, e2, 1); rowSt[idx] = 3; done++; tick(); continue; }
+                        if (e2 >= 0 && e2 == it.size) { st.mark(it.key, remote, e2, 1); rowSt[idx] = 3; totalBytes -= it.size; done++; tick(); continue; }
                     }
                     st.mark(it.key, remote, 0, 0);
                     Uri src = it.uri;
@@ -329,6 +343,7 @@ final class Engine {
             try { byte[] r0 = rowSt; for (int q = 0; q < r0.length; q++) if (r0[q] == 1) r0[q] = 0; } catch (Exception ignored) { }
             curIdx = -1;
             if (!res.msg.isEmpty()) st.setLast(0, res.msg);
+            try { boolean son = ((PowerManager) ctx.getSystemService(Context.POWER_SERVICE)).isInteractive(); st.log("Ende: " + (res.msg.isEmpty() ? "fertig" : res.msg) + " · " + done + " von " + total + " Dateien, " + (System.currentTimeMillis() - t0) / 1000 + " s · Bildschirm " + (son ? "an" : "aus") + " · " + (charging(ctx) ? "lädt" : "lädt nicht")); } catch (Exception ignored) { }
             aliveStore = null; try { st.setAlive(0); } catch (Exception ignored) { }
             running.set(false);
             tickNow();

@@ -63,6 +63,13 @@ $('#boxi').addEventListener('click', () => {
 });
 
 /* ---------- Sicherung ---------- */
+const fmtSpeed = b => b >= 1048576 ? (b / 1048576).toFixed(1).replace('.', ',') + ' MB/s' : Math.round(b / 1024) + ' KB/s';
+function etaTxt(st) {
+  const left = (st.totalBytes || 0) - (st.bytes || 0) - (st.curDone || 0);
+  if (left <= 0 || !st.speed) return '';
+  const s = Math.round(left / st.speed);
+  return ' · noch ' + (s < 90 ? s + ' Sek.' : s < 5400 ? 'ca. ' + Math.round(s / 60) + ' Min.' : 'ca. ' + (s / 3600).toFixed(1).replace('.', ',') + ' Std.');
+}
 function renderHome() {
   loadStatus();
   renderHero();
@@ -76,6 +83,7 @@ function renderHome() {
     const pc = st.total ? Math.round(100 * (st.done + (st.curSize ? Math.min(1, st.curDone / st.curSize) : 0)) / st.total) : 0;
     $('#progFill').style.width = Math.min(100, pc) + '%';
     $('#progCnt').textContent = st.phase === 'sichere' ? `${st.done} von ${st.total} · ${fmtB(st.bytes)} übertragen` : (st.phase || '');
+    $('#progSpeed').textContent = st.phase === 'sichere' && st.speed > 0 ? fmtSpeed(st.speed) + etaTxt(st) : '';
     const fpc = st.curSize ? Math.min(100, Math.floor(100 * st.curDone / st.curSize)) : 0;
     $('#progCur').textContent = st.cur ? st.cur + ' · ' + fpc + ' %' : '';
   }
@@ -131,7 +139,7 @@ function renderDetails() {
   let h = '';
   if (!d.total) { h = '<div class="empty">Noch nichts gesichert in dieser Sitzung.</div>'; }
   else {
-    h += `<div class="dsum"><span>${d.nDone + d.nSkip} von ${d.total} fertig</span><span>${d.nQueue} warten</span>${d.nFail ? `<span style="color:var(--red)">${d.nFail} Fehler</span>` : ''}</div>`;
+    h += `<div class="dsum"><span>${d.nDone + d.nSkip} von ${d.total} fertig</span><span>${d.nQueue} warten</span>${d.running && d.speed > 0 ? `<span>${fmtSpeed(d.speed)}</span>` : ''}${d.nFail ? `<span style="color:var(--red)">${d.nFail} Fehler</span>` : ''}</div>`;
     if (d.cur) {
       const pc = d.cur.size ? Math.min(100, Math.floor(100 * d.cur.done / d.cur.size)) : 0;
       h += '<div class="dsec">Gerade</div>' + dRow(d.cur.name, d.cur.size, pc, 'act', fmtB(d.cur.done) + ' von ' + fmtB(d.cur.size));
@@ -377,6 +385,7 @@ const INTRO = [
   {art: 'feedback', t: 'Feedback & Updates', p: 'Unten in der Leiste: Feedback mit Vorauswahl und Einstellungen. Neue Versionen findet SicherWerk bei jedem Öffnen selbst.'}
 ];
 const NEWS = [
+  {v: '1.9', art: 'bolt', t: 'Übertragungsgeschwindigkeit', p: 'Während der Sicherung siehst du jetzt die Geschwindigkeit (z. B. 8,4 MB/s) und die geschätzte Restzeit – auf der Startseite, in den Details und im Statussymbol. Das Protokoll hält fest, wann und warum eine Sicherung gestartet und beendet wurde.'},
   {v: '1.8', art: 'clean', t: 'Ordner schützen', p: 'Im Aufräumen siehst du jetzt alle Ordner deines Handys. Mit „Nie aufräumen“ schützt du einzelne Ordner dauerhaft – aus ihnen wird nie etwas gelöscht, egal was du sonst auswählst.'},
   {v: '1.7', art: 'wifi', t: 'Zugriff aufs Heimnetz', p: 'Android 17 sperrt Apps standardmäßig vom Heimnetz aus. SicherWerk fragt jetzt nach der Erlaubnis „Geräte im lokalen Netzwerk“. Danach erreicht auch ein Handy mit Android 17 deinen Server.'},
   {v: '1.6', art: 'clean', t: 'Aufräumen nach Maß', p: 'Im Aufräumen wählst du jetzt den Zeitraum frei (von – bis Aufnahmedatum) und bestimmst, aus welchen Ordnern Platz freigegeben wird. Jeder Ordner zeigt, wie viele Dateien und wie viel Platz im Zeitraum drinstecken.'},

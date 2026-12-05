@@ -24,7 +24,7 @@ final class Notif {
                     if (on) {
                         long cd = Engine.curDone, cs = Engine.curSize;
                         int pc = cs > 0 ? (int) Math.min(100, 100 * cd / cs) : 0;
-                        String txt = "Sichere " + Math.min(Engine.done + 1, Engine.total) + " von " + Engine.total + " · " + pc + " %";
+                        String txt = "Sichere " + Math.min(Engine.done + 1, Engine.total) + " von " + Engine.total + " · " + pc + " %" + (Engine.speedBps > 0 ? " · " + mb(Engine.speedBps) : "");
                         nm.notify(ID, build(c, txt, Engine.total, Engine.done));
                         shown = true;
                     } else if (shown) { nm.cancel(ID); shown = false; }
@@ -37,6 +37,8 @@ final class Notif {
         t.start();
         return t;
     }
+
+    static String mb(long bps) { return bps >= 1048576 ? String.format(java.util.Locale.GERMANY, "%.1f MB/s", bps / 1048576.0) : (bps / 1024) + " KB/s"; }
 
     private static Notification build(Context c, String text, int total, int done) {
         PendingIntent open = PendingIntent.getActivity(c, 0, new Intent(c, MainActivity.class), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
