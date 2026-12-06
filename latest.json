@@ -1,3 +1,3 @@
-{"app":"SicherWerk","package":"de.hitzler.sicherwerk","version":"1.16","versionCode":17,
- "url":"https://raw.githubusercontent.com/catcar727/SicherWerk/main/apk/sicherwerk-1.16-release.apk",
- "size":119803,"sha256":"0fb4739e12b46250975c25bc33083a2cc6ac020baaeb4b6e5ebd9ed65b74f411","date":"2026-12-06","notes":"Schnellere Übertragung: mehrere Schreibanfragen gleichzeitig, jede Antwort einzeln geprüft, Größenkontrolle nach jeder Datei."}
+{"app":"SicherWerk","package":"de.hitzler.sicherwerk","version":"1.17","versionCode":18,
+ "url":"https://raw.githubusercontent.com/catcar727/SicherWerk/main/apk/sicherwerk-1.17-release.apk",
+ "size":119803,"sha256":"4a488511c9fb4c9d278bad6425a664d5259818a0731927d8d3c7c37b2d712388","date":"2026-12-06","notes":"Ordnerauswahl zum Sichern als aufklappbarer Baum (DCIM → Camera …)."}

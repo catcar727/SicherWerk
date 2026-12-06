@@ -367,7 +367,7 @@ public class MainActivity extends Activity {
                 for (Engine.Item it : Engine.scanAll(MainActivity.this)) {
                     JSONObject o = m.get(it.bucketId);
                     if (o == null) {
-                        o = new JSONObject().put("id", it.bucketId).put("name", it.bucket).put("n", 0).put("on", !excl.contains(it.bucketId));
+                        o = new JSONObject().put("id", it.bucketId).put("name", it.bucket).put("path", it.path == null ? "" : it.path).put("n", 0).put("on", !excl.contains(it.bucketId));
                         m.put(it.bucketId, o);
                     }
                     o.put("n", o.getInt("n") + 1);
@@ -395,6 +395,17 @@ public class MainActivity extends Activity {
             Set<String> e = s.excluded();
             if (on) e.remove(id); else e.add(id);
             s.setExcluded(e);
+        }
+
+        /** Mehrere Ordner auf einmal (z. B. alle Unterordner): ids als JSON-Array. */
+        @JavascriptInterface public void setFolders(String json, boolean on) {
+            try {
+                org.json.JSONArray a = new org.json.JSONArray(json);
+                Store s = Store.get(MainActivity.this);
+                Set<String> e = s.excluded();
+                for (int i = 0; i < a.length(); i++) { if (on) e.remove(a.getString(i)); else e.add(a.getString(i)); }
+                s.setExcluded(e);
+            } catch (Exception ignored) { }
         }
 
         // ---------- Platz freigeben

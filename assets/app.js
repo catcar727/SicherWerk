@@ -156,14 +156,41 @@ $('#detBtn').addEventListener('click', () => {
 });
 
 /* ---------- Ordner ---------- */
-function renderFolders() {
-  const a = N ? J(N.folders(), []) : [];
-  if (!a.length) { $('#foldList').innerHTML = '<div class="empty">' + (N && !J(N.perms(), {}).media ? 'Erlaube zuerst den Zugriff auf Fotos und Videos (Einstellungen).' : 'Keine Fotos oder Videos gefunden.') + '</div>'; return; }
-  $('#foldList').innerHTML = a.map(f => `<div class="fold" data-id="${esc(f.id)}"><div class="l"><div class="n">${esc(f.name)}</div><div class="p">${f.n} ${f.n === 1 ? 'Datei' : 'Dateien'}</div></div><label class="sw"><input type="checkbox" ${f.on ? 'checked' : ''}><span></span></label></div>`).join('');
+let foldData = [], foldTree = {}, foldOpen = new Set();
+function foldRows(nd, depth) {
+  return Object.values(nd.kids).sort((x, y) => x.name.localeCompare(y.name, 'de', {numeric: true, sensitivity: 'base'})).map(c => {
+    const kids = Object.keys(c.kids).length, open = foldOpen.has(c.key);
+    const on = c.ids.filter(i => foldData.find(f => f.id === i).on).length;
+    const sub = (kids ? c.ids.length + ' Ordner · ' : '') + c.n + (c.n === 1 ? ' Datei' : ' Dateien');
+    return `<div class="fold" data-k="${esc(c.key)}" style="padding-left:${depth * 18}px">` +
+      `<button class="arr ${kids ? '' : 'no'}" data-open="1" aria-label="Aufklappen">${kids ? (open ? '▾' : '▸') : ''}</button>` +
+      `<div class="l"><div class="n">${esc(c.name)}</div><div class="p">${sub}</div></div>` +
+      `<label class="sw"><input type="checkbox" ${on === c.ids.length ? 'checked' : ''} ${on && on < c.ids.length ? 'data-part="1"' : ''}><span></span></label></div>` +
+      (kids && open ? foldRows(c, depth + 1) : '');
+  }).join('');
 }
+function drawFolders() {
+  $('#foldList').innerHTML = foldRows(buildTree(foldData, foldTree = {}), 0);
+  $$('#foldList input[data-part]').forEach(i => { i.indeterminate = true; i.parentElement.classList.add('part'); });
+}
+function renderFolders() {
+  foldData = (N ? J(N.folders(), []) : []).map(f => Object.assign({never: false}, f));
+  if (!foldData.length) { $('#foldList').innerHTML = '<div class="empty">' + (N && !J(N.perms(), {}).media ? 'Erlaube zuerst den Zugriff auf Fotos und Videos (Einstellungen).' : 'Keine Fotos oder Videos gefunden.') + '</div>'; return; }
+  drawFolders();
+}
+$('#foldList').addEventListener('click', e => {
+  const r = e.target.closest('.fold'); if (!r || !e.target.closest('[data-open]')) return;
+  const nd = foldTree[r.dataset.k]; if (!nd || !Object.keys(nd.kids).length) return;
+  foldOpen.has(nd.key) ? foldOpen.delete(nd.key) : foldOpen.add(nd.key);
+  drawFolders();
+});
 $('#foldList').addEventListener('change', e => {
   const r = e.target.closest('.fold'); if (!r) return;
-  N && N.setFolder(r.dataset.id, e.target.checked);
+  const nd = foldTree[r.dataset.k]; if (!nd) return;
+  const on = e.target.checked;
+  N && N.setFolders(JSON.stringify(nd.ids), on);
+  foldData.forEach(f => { if (nd.ids.includes(f.id)) f.on = on; });
+  drawFolders();
   scanRes = null; N && N.scan();
 });
 
@@ -199,16 +226,16 @@ function cleanPrep() {
   if (N) N.cleanPrep(JSON.stringify(cleanFilter()));
 }
 let cleanOpen = new Set(), cleanTree = {};
-function buildTree(fl) {
-  const root = {key: '', kids: {}, ids: [], n: 0, b: 0}; cleanTree = {'': root};
+function buildTree(fl, tbl) {
+  tbl = tbl || (cleanTree = {}); const root = {key: '', kids: {}, ids: [], n: 0, b: 0}; tbl[''] = root;
   fl.forEach(f => {
     let segs = String(f.path || '').split('/').filter(Boolean);
     if (!segs.length) segs = [f.name || 'Ohne Ordner'];
     let nd = root;
     segs.forEach(sg => {
       const k = nd.key + '/' + sg;
-      nd = nd.kids[sg] || (nd.kids[sg] = cleanTree[k] = {key: k, name: sg, kids: {}, ids: [], n: 0, b: 0, nev: 0});
-      nd.ids.push(f.id); nd.n += f.n; nd.b += f.b; if (f.never) nd.nev++;
+      nd = nd.kids[sg] || (nd.kids[sg] = tbl[k] = {key: k, name: sg, kids: {}, ids: [], n: 0, b: 0, nev: 0});
+      nd.ids.push(f.id); nd.n += f.n || 0; nd.b += f.b || 0; if (f.never) nd.nev++;
     });
   });
   return root;
@@ -423,6 +450,7 @@ const INTRO = [
   {art: 'feedback', t: 'Feedback & Updates', p: 'Unten in der Leiste: Feedback mit Vorauswahl und Einstellungen. Neue Versionen findet SicherWerk bei jedem Öffnen selbst.'}
 ];
 const NEWS = [
+  {v: '1.17', art: 'folder', t: 'Ordner aufklappen beim Sichern', p: 'Auch bei „Ordner“ lassen sich DCIM, Pictures & Co. jetzt mit dem Pfeil öffnen. Du wählst einzelne Unterordner zum Sichern aus, oder schaltest einen oberen Ordner mit allem darunter an oder aus.'},
   {v: '1.16', art: 'bolt', t: 'Schneller übertragen', p: 'SicherWerk schickt jetzt mehrere Datenblöcke gleichzeitig an den Server, statt nach jedem auf die Antwort zu warten. Jede Antwort wird einzeln geprüft, und nach jeder Datei muss der Server genau die gesendete Größe melden – sonst gilt sie nicht als gesichert.'},
   {v: '1.15', art: 'folder', t: 'Ordner wie auf dem Handy', p: 'Auf dem Server legt SicherWerk jetzt dieselben Ordner an wie auf deinem Handy: DCIM/Camera, Pictures/Screenshots, Movies … Wer lieber nach Jahr und Monat sortiert, schaltet das in den Einstellungen um. Schon gesicherte Dateien bleiben, wo sie sind.'},
   {v: '1.14', art: 'clean', t: 'Alles aufsteigend', p: 'Die Ordner im Aufräumen sind jetzt alphabetisch von A bis Z sortiert – auch die Unterordner.'},
