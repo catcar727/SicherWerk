@@ -423,6 +423,7 @@ const INTRO = [
   {art: 'feedback', t: 'Feedback & Updates', p: 'Unten in der Leiste: Feedback mit Vorauswahl und Einstellungen. Neue Versionen findet SicherWerk bei jedem Öffnen selbst.'}
 ];
 const NEWS = [
+  {v: '1.16', art: 'bolt', t: 'Schneller übertragen', p: 'SicherWerk schickt jetzt mehrere Datenblöcke gleichzeitig an den Server, statt nach jedem auf die Antwort zu warten. Jede Antwort wird einzeln geprüft, und nach jeder Datei muss der Server genau die gesendete Größe melden – sonst gilt sie nicht als gesichert.'},
   {v: '1.15', art: 'folder', t: 'Ordner wie auf dem Handy', p: 'Auf dem Server legt SicherWerk jetzt dieselben Ordner an wie auf deinem Handy: DCIM/Camera, Pictures/Screenshots, Movies … Wer lieber nach Jahr und Monat sortiert, schaltet das in den Einstellungen um. Schon gesicherte Dateien bleiben, wo sie sind.'},
   {v: '1.14', art: 'clean', t: 'Alles aufsteigend', p: 'Die Ordner im Aufräumen sind jetzt alphabetisch von A bis Z sortiert – auch die Unterordner.'},
   {v: '1.13', art: 'clean', t: 'Ordner zum Aufklappen', p: 'Im Aufräumen zeigen sich die Ordner jetzt als Baum: DCIM, Pictures oder Movies lassen sich mit dem Pfeil öffnen, darunter wählst du jeden Unterordner einzeln aus. Der Schalter und „Nie aufräumen“ am oberen Ordner gelten für alles darunter.'},

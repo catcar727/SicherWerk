@@ -31,6 +31,8 @@ public class Smb2 implements AutoCloseable {
     private static final int CMD_NEGOTIATE = 0, CMD_SESSION = 1, CMD_LOGOFF = 2, CMD_TREE = 3, CMD_TREE_DISC = 4,
             CMD_CREATE = 5, CMD_CLOSE = 6, CMD_WRITE = 9;
     private int writeChunk = 65536;
+    private static final int WINDOW = 8;      // so viele Schreibanfragen gleichzeitig unterwegs
+    private int credit = 1;                  // vom Server gewährte, noch nicht verbrauchte Anfragen
 
     private final String host, share, user, pass, domain;
     private Socket sock;
@@ -121,22 +123,56 @@ public class Smb2 implements AutoCloseable {
     /** Schreibt einen Stream als Datei (überschreibt vorhandene). Liefert geschriebene Bytes. */
     public long upload(String path, InputStream data, long expected, Progress p) throws IOException {
         byte[] fid = create(norm(path), 0x00120196, 0x80, 5, 0x40, 3);
-        long off = 0;
+        long off = 0, acked = 0;
         boolean ok = false;
+        // Mehrere Schreibanfragen gleichzeitig unterwegs (Fenster). Jede Antwort wird einzeln geprüft.
+        java.util.ArrayDeque<long[]> pend = new java.util.ArrayDeque<>();   // {Nachrichten-ID, Bytes}
         try {
             byte[] buf = new byte[writeChunk];
             int n;
             while ((n = readFull(data, buf)) > 0) {
+                while (pend.size() >= WINDOW || (credit < 1 && !pend.isEmpty())) acked += collect(pend);
+                if (credit < 1) throw new IOException("Server gewährt keine Anfragen mehr");
+                long id = msgId;
                 write(fid, off, buf, n);
+                pend.add(new long[]{id, n});
                 off += n;
                 if (p != null && !p.onBytes(off)) throw new IOException("abgebrochen");
             }
+            while (!pend.isEmpty()) acked += collect(pend);
+            if (p != null) p.onBytes(acked);
             ok = true;
+        } catch (IOException e) {
+            if (!pend.isEmpty()) {          // Antworten stehen noch aus: Verbindung nicht weiterverwenden
+                try { sock.close(); } catch (IOException ignored) { }
+                connected = false;
+                throw new IOException(e.getMessage() == null ? "Übertragung unterbrochen" : e.getMessage());
+            }
+            throw e;
         } finally {
-            try { closeHandle(fid); } catch (IOException e) { if (ok) throw e; }
+            if (connected) {
+                try { closeHandle(fid); } catch (IOException e) { if (ok) throw e; }
+            }
         }
         if (expected >= 0 && off != expected) throw new IOException("Größe passt nicht: " + off + " statt " + expected);
+        if (acked != off) throw new IOException("Nicht alle Daten bestätigt: " + acked + " von " + off);
+        long have = fileSize(path);       // zur Sicherheit: Server muss exakt die gesendete Größe melden
+        if (have != off) throw new IOException("Größe auf dem Server stimmt nicht: " + have + " statt " + off);
         return off;
+    }
+
+    /** Nimmt eine Schreib-Antwort an, ordnet sie ihrer Anfrage zu und prüft sie. Liefert die bestätigten Bytes. */
+    private long collect(java.util.ArrayDeque<long[]> pend) throws IOException {
+        Msg r = recv();
+        long id = le64(r.d, 24);
+        long[] hit = null;
+        for (long[] x : pend) if (x[0] == id) { hit = x; break; }
+        if (hit == null) throw new IOException("Unerwartete Antwort vom Server");
+        pend.remove(hit);
+        r.expect(ST_OK, "Schreiben");
+        long cnt = le32u(r.d, 64 + 4);
+        if (cnt != hit[1]) throw new IOException("Server hat nur " + cnt + " von " + hit[1] + " Bytes angenommen");
+        return hit[1];
     }
 
     private static int readFull(InputStream s, byte[] b) throws IOException {
@@ -263,6 +299,7 @@ public class Smb2 implements AutoCloseable {
         r.expect(ST_OK, "Schließen");
     }
 
+    /** Schickt eine Schreibanfrage ab, ohne auf die Antwort zu warten (siehe collect). */
     private void write(byte[] fid, long off, byte[] data, int n) throws IOException {
         byte[] b = new byte[48 + n];
         le16(b, 0, 49);
@@ -272,10 +309,6 @@ public class Smb2 implements AutoCloseable {
         System.arraycopy(fid, 0, b, 16, 16);
         System.arraycopy(data, 0, b, 48, n);
         send(CMD_WRITE, b, 1 + (n - 1) / 65536, signing);
-        Msg r = recv();
-        r.expect(ST_OK, "Schreiben");
-        long cnt = le32u(r.d, 64 + 4);
-        if (cnt != n) throw new IOException("Server hat nur " + cnt + " von " + n + " Bytes angenommen");
     }
 
     // ------------------------------------------------------------------ Transport
@@ -301,6 +334,7 @@ public class Smb2 implements AutoCloseable {
             } catch (Exception e) { throw new IOException("Signieren fehlgeschlagen", e); }
         }
         msgId += 1;
+        credit -= 1;
         byte[] f = new byte[4 + m.length];
         f[1] = (byte) (m.length >> 16); f[2] = (byte) (m.length >> 8); f[3] = (byte) m.length;
         System.arraycopy(m, 0, f, 4, m.length);
@@ -336,6 +370,7 @@ public class Smb2 implements AutoCloseable {
             r.status = le32u(m, 8);
             r.sessionId = le64(m, 40);
             r.treeId = (int) le32u(m, 36);
+            credit += u16(m, 12);
             if (r.status == ST_PENDING) continue;
             return r;
         }
