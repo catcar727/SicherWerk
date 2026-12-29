@@ -40,6 +40,7 @@ def start():
     sh(f'am force-stop {A}'); time.sleep(1); sh(f'am start -W -n {A}/.MainActivity'); p = Seite(); time.sleep(5); return p
 def version(): return re.findall(r'version(?:Name|Code)=(\S+)', sh(f'dumpsys package {A}'))
 def install(f):
+    sh('input keyevent HOME'); time.sleep(1)  # Android 17 öffnet eine App nach dem Update von selbst wieder, wenn sie gerade vorn war
     r = subprocess.run(['adb', 'install', '-r', f'apks/{f}.apk'], capture_output=True, text=True); ok(f'{f}.apk installiert ({r.stdout.strip()[-60:]}{r.stderr.strip()[-200:]})', 'Success' in r.stdout)
 def foto(ordner, name, farbe):
     f = f'fotos/{name}.jpg'; os.makedirs('fotos', exist_ok=True); Image.effect_noise((800, 600), farbe).convert('RGB').save(f)
