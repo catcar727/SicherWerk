@@ -1,6 +1,6 @@
 /* SicherWerk – Aufbau wie WetterWerk / Tourwerk / MuskelWerk / FunkStille */
 'use strict';
-const N = window.N || null;
+const N = window.N || null, U = window.U || null; // U gibt es nur in der Direkt-Fassung (Selbst-Update, Umzugshinweis)
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const esc = t => String(t == null ? '' : t).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
 const VER = N ? N.version() : '1.0';
@@ -365,14 +365,20 @@ function renderSettings() {
   if (p.lan !== undefined) h += permRow('Geräte im lokalen Netzwerk', 'Ohne diese Erlaubnis sperrt Android (ab Version 17) den Zugriff auf deinen Server zu Hause', p.lan, 'perm');
   h += permRow('Benachrichtigungen', 'Fortschritt während der Sicherung', p.notif, 'perm');
   h += permRow('Auch bei ausgeschaltetem Bildschirm', 'Nimmt SicherWerk aus der Akku-Optimierung, damit die Sicherung im Hintergrund nicht gebremst wird', p.battery, 'battery');
-  h += permRow('Über anderen Apps einblenden', 'Optional: öffnet SicherWerk nach einem Update von selbst', p.overlay, 'overlay');
-  h += permRow('Apps installieren', 'Für Updates aus dem Repo', p.install, 'install');
+  if (U) {
+    h += permRow('Über anderen Apps einblenden', 'Optional: öffnet SicherWerk nach einem Update von selbst', U.canOverlay(), 'overlay');
+    h += permRow('Apps installieren', 'Für Updates aus dem Repo', U.canInstall(), 'install');
+  }
   h += '<div class="sec-t">Sicherungsverlauf</div>';
   h += row('Protokoll ansehen', 'Was zuletzt gesichert wurde oder schiefging', '<button class="btn" data-act="log">Ansehen</button>');
   h += row('Alles neu prüfen', 'Vergisst, was schon gesichert war (z. B. nach neuem Server). Vorhandenes wird nicht doppelt hochgeladen', '<button class="btn" data-act="reset">Zurücksetzen</button>');
   h += '<div class="sec-t">Updates</div>';
+  if (!U) h += row('Über Google Play', 'Neue Versionen kommen von selbst über den Play Store', '<span class="muted" style="font-size:13px">✓</span>');
+  else {
+  h += row('Umzug in den Play Store', 'Adresse schicken und über Google Play installieren', '<button class="btn" data-move="open">Ansehen</button>');
   h += row('Bei jedem Öffnen nach Updates suchen', 'Sieht bei GitHub nach (' + UPD_REPO + ')', sw('autoUpdate', app.autoUpdate));
   h += row('Jetzt nach Updates suchen', LS.get('updLast', ''), '<button class="btn" data-act="updCheck">Suchen</button>');
+  }
   h += '<div class="sec-t">Info &amp; Hilfe</div>';
   h += row('Neuigkeiten', 'Was neu ist', '<button class="btn" data-act="news">Ansehen</button>');
   h += row('Einführung', 'Was SicherWerk alles kann', '<button class="btn" data-act="intro">Ansehen</button>');
@@ -400,12 +406,12 @@ $('#settings').addEventListener('click', e => {
     }
     case 'perm': return N && N.askAll();
     case 'battery': return N && N.allowBattery();
-    case 'overlay': return N && N.allowOverlay();
-    case 'install': return N && N.allowInstall();
+    case 'overlay': return U && U.allowOverlay();
+    case 'install': return U && U.allowInstall();
     case 'log': return openLog();
     case 'reset': return ask('Alles neu prüfen?', 'SicherWerk vergisst, was schon gesichert war, und gleicht beim nächsten Lauf alles mit dem Server ab. Dateien, die dort schon liegen, werden übersprungen.', 'Zurücksetzen', () => { N && N.resetDone(); scanRes = null; toast('Zurückgesetzt'); });
     case 'updCheck': return checkUpdate(true);
-    case 'news': return openNews(NEWS.slice(0, 6), 'Neuigkeiten');
+    case 'news': return openNews(NEWS.filter(newsHere).slice(0, 6), 'Neuigkeiten');
     case 'intro': return openNews(INTRO, 'Einführung');
     case 'fb': return openFeedback();
     case 'priv': return openSheet('Datenschutz', PRIVACY);
@@ -422,7 +428,7 @@ function openLog() {
   openSheet('Protokoll', body);
   const c = $('#logClear'); if (c) c.onclick = () => { N.clearLog(); $('#sheet').hidden = true; toast('Protokoll geleert'); };
 }
-const PRIVACY = '<div class="ds"><h4>Kurz gesagt</h4><ul><li>Kein Konto, keine Werbung, kein Tracking.</li><li>Deine Fotos gehen nur an den Server, den du selbst einträgst – direkt, ohne Umweg über eine Cloud.</li><li>Server-Zugangsdaten liegen im privaten Speicher dieser App auf deinem Handy (für andere Apps nicht lesbar).</li></ul><h4>Was ins Internet geht</h4><ul><li>Update-Prüfung: eine Abfrage bei GitHub (' + UPD_REPO + ').</li><li>Feedback nur, wenn du es selbst über das Teilen-Menü verschickst. Server-Adresse und Passwort sind nie dabei.</li></ul><h4>Hinweis</h4><ul><li>SMB wird im Heimnetz unverschlüsselt übertragen. Nutze es nur im eigenen WLAN – dafür sichert SicherWerk auch nur dort.</li></ul></div>';
+const PRIVACY = '<div class="ds"><h4>Kurz gesagt</h4><ul><li>Kein Konto, keine Werbung, kein Tracking.</li><li>Deine Fotos gehen nur an den Server, den du selbst einträgst – direkt, ohne Umweg über eine Cloud.</li><li>Server-Zugangsdaten liegen im privaten Speicher dieser App auf deinem Handy (für andere Apps nicht lesbar).</li></ul><h4>Was ins Internet geht</h4><ul>' + (U ? '<li>Update-Prüfung: eine Abfrage bei GitHub (' + UPD_REPO + ').</li><li>Umzug zu Google Play: Deine E-Mail-Adresse geht nur an Chris, wenn du sie selbst abschickst. Chris trägt sie bei Google Play als Tester ein.</li>' : '<li>Nichts von selbst. Installation und Updates laufen über Google Play.</li>') + '<li>Feedback nur, wenn du es selbst über das Teilen-Menü verschickst. Server-Adresse und Passwort sind nie dabei.</li></ul><h4>Hinweis</h4><ul><li>SMB wird im Heimnetz unverschlüsselt übertragen. Nutze es nur im eigenen WLAN – dafür sichert SicherWerk auch nur dort.</li></ul></div>';
 
 /* ---------- Einführung & Neuigkeiten (Vollbild beim Öffnen) ---------- */
 const ART = {
@@ -447,9 +453,11 @@ const INTRO = [
   {art: 'folder', t: 'Ordner wählen', p: 'Kamera, WhatsApp, Screenshots: Du bestimmst, aus welchen Ordnern gesichert wird. Neue Ordner werden automatisch mitgenommen.'},
   {art: 'clean', t: 'Später Platz freigeben', p: 'SicherWerk löscht nie von selbst. Unter „Aufräumen“ prüft es erst auf dem Server, dass jede Datei vollständig liegt – und Android fragt dich dann noch einmal.'},
   {art: 'boxi', t: 'Das ist Boxi', p: 'Boxi zeigt dir, wie es um deine Sicherung steht: fröhlich, wenn alles gesichert ist, verschlafen, solange noch nichts eingerichtet ist. Tipp ihn an für einen Hinweis.'},
-  {art: 'feedback', t: 'Feedback & Updates', p: 'Unten in der Leiste: Feedback mit Vorauswahl und Einstellungen. Neue Versionen findet SicherWerk bei jedem Öffnen selbst.'}
+  {art: 'feedback', t: 'Feedback & Updates', p: 'Unten in der Leiste: Feedback mit Vorauswahl und Einstellungen. ' + (U ? 'Neue Versionen findet SicherWerk bei jedem Öffnen selbst.' : 'Neue Versionen kommen über Google Play.')}
 ];
 const NEWS = [
+  {v: '1.18', nur: 'play', art: 'update', t: 'Jetzt über Google Play', p: 'SicherWerk kommt ab jetzt über Google Play und wird dort aktualisiert. Deine Einstellungen und der Sicherungsverlauf bleiben erhalten.'},
+  {v: '1.18', nur: 'direkt', art: 'update', t: 'SicherWerk zieht um', p: 'Neue Versionen gibt es ab jetzt über Google Play. Das ist die letzte Version auf dem bisherigen Weg. Der Hinweis danach zeigt dir, wie es weitergeht.'},
   {v: '1.17', art: 'folder', t: 'Ordner aufklappen beim Sichern', p: 'Auch bei „Ordner“ lassen sich DCIM, Pictures & Co. jetzt mit dem Pfeil öffnen. Du wählst einzelne Unterordner zum Sichern aus, oder schaltest einen oberen Ordner mit allem darunter an oder aus.'},
   {v: '1.16', art: 'bolt', t: 'Schneller übertragen', p: 'SicherWerk schickt jetzt mehrere Datenblöcke gleichzeitig an den Server, statt nach jedem auf die Antwort zu warten. Jede Antwort wird einzeln geprüft, und nach jeder Datei muss der Server genau die gesendete Größe melden – sonst gilt sie nicht als gesichert.'},
   {v: '1.15', art: 'folder', t: 'Ordner wie auf dem Handy', p: 'Auf dem Server legt SicherWerk jetzt dieselben Ordner an wie auf deinem Handy: DCIM/Camera, Pictures/Screenshots, Movies … Wer lieber nach Jahr und Monat sortiert, schaltet das in den Einstellungen um. Schon gesicherte Dateien bleiben, wo sie sind.'},
@@ -468,17 +476,18 @@ const NEWS = [
   {v: '1.1', art: 'bolt', t: 'Sichern bei ausgeschaltetem Bildschirm', p: 'Während einer Sicherung hält SicherWerk Prozessor und WLAN wach, damit sie auch im Standby durchläuft. Unter Einstellungen → Berechtigungen kannst du zusätzlich die Akku-Optimierung für die App abschalten.'},
   {v: '1.0', art: 'tray', t: 'SicherWerk ist da', p: 'Fotos und Videos per SMB auf deinen eigenen Server sichern: automatisch, nur im Heim-WLAN und nur beim Laden – oder per Knopf. Platz freigeben erst nach Prüfung auf dem Server.'}
 ];
+const newsHere = n => !n.nur || n.nur === (U ? 'direkt' : 'play');
 const vNum = v => String(v || '0').split('.').reduce((a, x, i) => a + (+x || 0) / Math.pow(100, i), 0);
 let newsIdx = 0, newsList = [];
 function maybeShowNews() {
   const seen = LS.get('newsSeen', null);
   LS.set('newsSeen', VER);
   if (!seen) {
-    const neu = NEWS.filter(n => n.v === VER);
+    const neu = NEWS.filter(n => newsHere(n) && n.v === VER);
     return openNews(INTRO.concat(neu.length ? [{art: 'tray', t: 'Neu in ' + VER, p: neu.map(n => n.t).join(' · ')}] : []), 'Willkommen · Version ' + VER, true);
   }
   if (seen === VER) return askPermsOnce();
-  const list = NEWS.filter(n => vNum(n.v) > vNum(seen) && vNum(n.v) <= vNum(VER));
+  const list = NEWS.filter(n => newsHere(n) && vNum(n.v) > vNum(seen) && vNum(n.v) <= vNum(VER));
   if (list.length) openNews(list, 'Neu seit Version ' + seen);
   else askPermsOnce();
 }
@@ -515,7 +524,7 @@ function askPermsOnce() {
     '<div class="perm"><div><b>Fotos und Videos</b><small>Zum Lesen und Sichern auf deinen Server. Dazu gehört der Aufnahmeort, damit Originale unverändert ankommen.</small></div></div>' +
     '<div class="perm"><div><b>Geräte im lokalen Netzwerk</b><small>Damit SicherWerk deinen Server zu Hause erreicht (Android ab Version 17).</small></div></div>' +
     '<div class="perm"><div><b>Benachrichtigungen</b><small>Zeigt den Fortschritt, solange gesichert wird.</small></div></div>' +
-    '<p class="muted" style="font-size:12.5px">Alles Weitere (Neustart nach Updates, Apps installieren) findest du später in den Einstellungen.</p>' +
+    '<p class="muted" style="font-size:12.5px">' + (U ? 'Alles Weitere (Neustart nach Updates, Apps installieren)' : 'Die Akku-Optimierung') + ' findest du später in den Einstellungen.</p>' +
     '<button class="btn solid wide" id="permGo">Weiter</button>');
   $('#permGo').onclick = () => { N.askAll(); };
 }
@@ -572,7 +581,8 @@ $('#fbSend').addEventListener('click', () => {
 /* ---------- Selbst-Update über den Repo-Kanal (latest.json) ---------- */
 let updInfo = null, sessionSkip = '';
 async function checkUpdate(manual) {
-  if (!manual && (!app.autoUpdate || !N)) return;
+  if (!manual && (!app.autoUpdate)) return;
+  if (!U) return;
   if (!$('#upd').hidden) return;
   try {
     const r = await (await fetch('https://raw.githubusercontent.com/' + UPD_REPO + '/main/latest.json?t=' + Date.now(), {cache: 'no-store'})).json();
@@ -591,23 +601,23 @@ function openUpd() {
   $('#updSub').textContent = 'Installiert: ' + VER + (u.size ? ' · ' + (u.size / 1048576).toFixed(2).replace('.', ',') + ' MB' : '') + (u.date ? ' · ' + new Date(u.date).toLocaleDateString('de-DE') : '');
   $('#updNotes').textContent = u.notes.replace(/[#*`]/g, '').trim() || 'Neue Version von SicherWerk.';
   $('#updBar').hidden = true; $('#updState').textContent = ''; $('#updGo').disabled = false; $('#updGo').textContent = 'Jetzt installieren';
-  $('#updRelaunch').hidden = !N || N.canOverlay();
+  $('#updRelaunch').hidden = !U || U.canOverlay();
   $('#upd').hidden = false;
 }
 function closeUpd() { $('#upd').hidden = true; if (updInfo) sessionSkip = updInfo.tag; }
 $('#updClose').addEventListener('click', closeUpd);
-$('#relaunchAllow').addEventListener('click', () => N && N.allowOverlay());
+$('#relaunchAllow').addEventListener('click', () => U && U.allowOverlay());
 $('#updGo').addEventListener('click', () => {
   if (!updInfo) return;
-  if (!N) return window.open(updInfo.url);
-  if (!N.canInstall()) {
+  if (!U) return;
+  if (!U.canInstall()) {
     LS.set('pendingUpd', Object.assign({at: Date.now()}, updInfo));
     $('#updState').textContent = 'Erlaube SicherWerk einmalig „Unbekannte Apps installieren“. Danach geht es automatisch weiter.';
-    return N.allowInstall();
+    return U.allowInstall();
   }
   $('#updGo').disabled = true; $('#updGo').textContent = 'Lade herunter …';
   $('#updBar').hidden = false; $('#updFill').style.width = '0';
-  N.installUpdate(updInfo.url, updInfo.size || 0, updInfo.sha || '');
+  U.installUpdate(updInfo.url, updInfo.size || 0, updInfo.sha || '');
 });
 window.onUpdProgress = pc => {
   if (pc > 100) { $('#updFill').style.width = '100%'; $('#updGo').textContent = 'Installation läuft …'; $('#updState').textContent = 'Android fragt gleich nach der Bestätigung. Danach startet SicherWerk neu.'; return; }
@@ -617,7 +627,7 @@ window.onUpdError = m => { $('#updGo').disabled = false; $('#updGo').textContent
 function resumePendingUpdate() {
   const p = LS.get('pendingUpd', null); if (!p) return false;
   LS.set('pendingUpd', null);
-  if (Date.now() - p.at > 10 * 60000 || !N || !N.canInstall() || vNum(p.tag) <= vNum(VER)) return false;
+  if (Date.now() - p.at > 10 * 60000 || !U || !U.canInstall() || vNum(p.tag) <= vNum(VER)) return false;
   updInfo = p; openUpd(); setTimeout(() => $('#updGo').click(), 400); return true;
 }
 
