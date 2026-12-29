@@ -1,0 +1,72 @@
+name: Umzug prüfen
+
+# Prüft den Umstieg von 1.17 auf die Direkt- und die Play-Fassung im Emulator, mit echter Sicherung auf einen Samba-Server.
+# Der echte Schlüssel liegt nicht im Repo: Alle drei Fassungen werden hier mit demselben Wegwerf-Schlüssel signiert. Veröffentlicht nichts.
+on:
+  push:
+    branches: ["claude/**"]
+    paths: ["src/**", "assets/**", "res/**", "play/**", "direkt/**", "AndroidManifest.xml", "build.sh", "version.txt", "tools/umzugtest/**", ".github/workflows/umzugtest.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: umzugtest-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bauen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: '17' }
+      - run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;36.1.0" > /dev/null || true
+          curl -sfLo bundletool.jar https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar
+          echo "a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29  bundletool.jar" | sha256sum -c
+          export ANDROID_JAR=$ANDROID_HOME/platforms/android-37.0/android.jar BUILD_TOOLS=$ANDROID_HOME/build-tools/36.1.0 BUNDLETOOL=$PWD/bundletool.jar SICHERWERK_KEYSTORE=$PWD/test.jks KS_PASS=nurzumtesten
+          keytool -genkeypair -keystore test.jks -storepass "$KS_PASS" -alias sicherwerk -keyalg RSA -keysize 2048 -validity 30 -dname "CN=Test"
+          ./build.sh play; ./build.sh direkt; mkdir apks
+          mv build/sicherwerk-*-play.apk apks/play.apk; mv build/sicherwerk-*-direkt.apk apks/direkt.apk
+          "$BUILD_TOOLS/apksigner" sign --ks test.jks --ks-pass env:KS_PASS --out apks/alt.apk apk/sicherwerk-1.17-release.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: apks, path: apks/*.apk }
+  test:
+    needs: bauen
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        api: ['29', '31', '34', '35', '36', '37.0']
+        weg: [direkt-play, ueber-direkt]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with: { name: apks, path: apks }
+      - name: KVM und Samba-Server
+        timeout-minutes: 5
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          pip install -q websocket-client==1.8.0 pillow
+          sudo apt-get update -q && sudo apt-get install -qy samba > /dev/null
+          mkdir server; chmod 755 "$HOME"
+          printf '[global]\nserver min protocol = SMB2\nmap to guest = never\n[Fotos]\npath = %s\nwritable = yes\nforce user = %s\n' "$PWD/server" "$USER" | sudo tee /etc/samba/smb.conf
+          sudo useradd -M sicher; printf 'ge"heim ä1\nge"heim ä1\n' | sudo smbpasswd -s -a sicher; sudo systemctl restart smbd
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disk-size: 4096M
+          emulator-boot-timeout: 400
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-metrics -noaudio -no-boot-anim -camera-back none
+          script: python3 -u tools/umzugtest/test.py ${{ matrix.weg }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "bilder-${{ matrix.api }}-${{ matrix.weg }}", path: out }

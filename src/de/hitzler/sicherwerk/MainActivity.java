@@ -5,7 +5,6 @@ import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.PendingIntent;
 import android.content.Intent;
-import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.net.Uri;
@@ -28,16 +27,7 @@ import android.window.OnBackInvokedDispatcher;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileOutputStream;
-import java.io.InputStream;
-import java.io.OutputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
-import java.security.MessageDigest;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -81,6 +71,7 @@ public class MainActivity extends Activity {
             }
         });
         web.addJavascriptInterface(new Bridge(), "N");
+        Updates.attach(this, web); // nur in der Direkt-Fassung: Selbst-Update und Umzugshinweis
         web.setOnApplyWindowInsetsListener((v, ins) -> {
             pushInsets(ins);
             return ins;
@@ -162,18 +153,6 @@ public class MainActivity extends Activity {
         try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(u)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception ignored) { }
     }
 
-    private static String sha256(File f) throws Exception {
-        MessageDigest md = MessageDigest.getInstance("SHA-256");
-        try (InputStream in = new FileInputStream(f)) {
-            byte[] buf = new byte[65536];
-            int n;
-            while ((n = in.read(buf)) > 0) md.update(buf, 0, n);
-        }
-        StringBuilder sb = new StringBuilder();
-        for (byte x : md.digest()) sb.append(String.format("%02x", x));
-        return sb.toString();
-    }
-
     // ------------------------------------------------------------------ Bridge
     private class Bridge {
         @JavascriptInterface public String version() {
@@ -253,10 +232,8 @@ public class MainActivity extends Activity {
                 JSONObject o = new JSONObject();
                 o.put("media", Engine.hasMediaAccess(MainActivity.this));
                 o.put("notif", Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED);
-                o.put("overlay", Settings.canDrawOverlays(MainActivity.this));
                 o.put("lan", Engine.lanOk(MainActivity.this));
                 o.put("battery", getSystemService(android.os.PowerManager.class).isIgnoringBatteryOptimizations(getPackageName()));
-                o.put("install", getPackageManager().canRequestPackageInstalls());
                 return o.toString();
             } catch (Exception e) { return "{}"; }
         }
@@ -283,17 +260,6 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void allowBattery() {
             try { startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName()))); }
             catch (Exception e) { try { startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)); } catch (Exception ignored) { } }
-        }
-
-        @JavascriptInterface public void allowOverlay() {
-            try { startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()))); } catch (Exception ignored) { }
-        }
-
-        @JavascriptInterface public boolean canOverlay() { return Settings.canDrawOverlays(MainActivity.this); }
-        @JavascriptInterface public boolean canInstall() { return getPackageManager().canRequestPackageInstalls(); }
-
-        @JavascriptInterface public void allowInstall() {
-            try { startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()))); } catch (Exception ignored) { }
         }
 
         // ---------- Sicherung
@@ -482,54 +448,6 @@ public class MainActivity extends Activity {
             i.putExtra(Intent.EXTRA_SUBJECT, title);
             i.putExtra(Intent.EXTRA_TEXT, text);
             startActivity(Intent.createChooser(i, title));
-        }
-
-        @JavascriptInterface public void installUpdate(final String url, final long size, final String sha) {
-            new Thread(() -> {
-                try {
-                    File f = new File(getCacheDir(), "update.apk");
-                    HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
-                    c.setInstanceFollowRedirects(true);
-                    c.setConnectTimeout(10000);
-                    c.setReadTimeout(30000);
-                    long total = c.getContentLengthLong();
-                    long done = 0;
-                    int last = -1;
-                    try (InputStream in = c.getInputStream(); OutputStream out = new FileOutputStream(f)) {
-                        byte[] buf = new byte[16384];
-                        int n;
-                        while ((n = in.read(buf)) > 0) {
-                            out.write(buf, 0, n);
-                            done += n;
-                            if (total > 0) {
-                                int pc = (int) (done * 100 / total);
-                                if (pc != last) { last = pc; js("window.onUpdProgress&&onUpdProgress(" + pc + ")"); }
-                            }
-                        }
-                    }
-                    if (size > 0 && f.length() != size) throw new Exception("Download unvollständig");
-                    if (sha != null && !sha.isEmpty() && !sha.equalsIgnoreCase(sha256(f))) throw new Exception("Prüfsumme stimmt nicht");
-                    PackageInstaller pi = getPackageManager().getPackageInstaller();
-                    PackageInstaller.SessionParams sp = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
-                    if (Build.VERSION.SDK_INT >= 31) sp.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED);
-                    int id = pi.createSession(sp);
-                    try (PackageInstaller.Session s = pi.openSession(id)) {
-                        try (InputStream in = new FileInputStream(f); OutputStream out = s.openWrite("sicherwerk.apk", 0, f.length())) {
-                            byte[] buf = new byte[16384];
-                            int n;
-                            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
-                            s.fsync(out);
-                        }
-                        PendingIntent pend = PendingIntent.getBroadcast(MainActivity.this, id,
-                                new Intent(MainActivity.this, InstallReceiver.class),
-                                PendingIntent.FLAG_MUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-                        js("window.onUpdProgress&&onUpdProgress(101)");
-                        s.commit(pend.getIntentSender());
-                    }
-                } catch (Exception e) {
-                    js("window.onUpdError&&onUpdError(" + q(String.valueOf(e.getMessage())) + ")");
-                }
-            }).start();
         }
     }
 }
